@@ -4,7 +4,7 @@ export type Locale = 'zh-HK' | 'en'
 
 const zhHK = {
   back: '返回 {brand}',
-  credit: 'AI 額度',
+  credit: 'AI 額度 剩 {percent}%',
   source: '在 GitHub 查看原始碼',
   newTab: '（在新分頁開啟）',
   promptLabel: '想問 AI 甚麼？',
@@ -16,6 +16,8 @@ const zhHK = {
   aiPaused: 'AI 暫時停用',
   aiPausedWhy: '本網站這個月的免費 AI 預算已經用完，下個月會恢復。',
   rateLimited: '太頻密，請稍後再試',
+  usageUnavailable: '用量服務暫時未能使用，請稍後再試。',
+  accountInactive: '這個帳戶已停用。',
   reload: '登入已過期，請重新載入頁面。',
   invalidPrompt: '請輸入 1 至 4000 字。',
   error: '出現問題，請再試一次。',
@@ -28,7 +30,7 @@ export type Key = keyof typeof zhHK
 
 const en: Record<Key, string> = {
   back: 'Back to {brand}',
-  credit: 'AI credit',
+  credit: 'AI credit {percent}% left',
   source: 'View the source on GitHub',
   newTab: ' (opens in a new tab)',
   promptLabel: 'What would you like to ask the AI?',
@@ -40,6 +42,8 @@ const en: Record<Key, string> = {
   aiPaused: 'AI is paused for now',
   aiPausedWhy: 'This site\'s free AI budget for this month is used up; it comes back next month.',
   rateLimited: 'Too many requests. Please try again shortly.',
+  usageUnavailable: 'The usage service is not available at the moment. Please try again shortly.',
+  accountInactive: 'This account is not active.',
   reload: 'Your session has expired. Please reload the page.',
   invalidPrompt: 'Please type between 1 and 4000 characters.',
   error: 'Something went wrong. Please try again.',
@@ -62,11 +66,4 @@ export function localeFrom(acceptLanguage: string | null): Locale {
 /** The text for `key` in `locale`, with `{name}` placeholders filled from `values`. */
 export function t(locale: Locale, key: Key, values: Record<string, string> = {}): string {
   return messages[locale][key].replace(/\{(\w+)\}/g, (m, name: string) => values[name] ?? m)
-}
-
-/** Integer micro-USD (US$1 = 1 000 000) as `US$4.99`: rounded down to the cent, in integer arithmetic only. */
-export function formatUsd(micro: number): string {
-  const m = Math.max(0, micro)
-  const cents = (m - (m % 10_000)) / 10_000
-  return `US$${(cents - (cents % 100)) / 100}.${String(cents % 100).padStart(2, '0')}`
 }

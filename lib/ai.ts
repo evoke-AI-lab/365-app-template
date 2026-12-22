@@ -6,10 +6,12 @@ const STATUS = {
   invalid_request: 400,
   unauthenticated: 401,
   credit_exhausted: 402,
+  account_inactive: 403,
   request_too_large: 413,
   rate_limited: 429,
   upstream_error: 502,
   ai_paused: 503,
+  usage_unavailable: 503,
 } as const
 
 export type AiErrorCode = keyof typeof STATUS
@@ -76,8 +78,8 @@ export async function streamChat(
   })
 }
 
-/** The user's AI credit under the portal; null in standalone mode or when it cannot be read (never throws). */
-export async function getBalance(user: AppUser): Promise<{ remainingMicroUsd: number; grantedMicroUsd: number } | null> {
+/** The share of the user's AI credit still left under the portal, in percent; null in standalone mode or when it cannot be read (never throws). */
+export async function getBalance(user: AppUser): Promise<{ leftPercent: number } | null> {
   const portalUrl = getPortalUrl()
   if (getMode() !== 'portal' || !portalUrl || !user.token) return null
   try {
@@ -87,10 +89,8 @@ export async function getBalance(user: AppUser): Promise<{ remainingMicroUsd: nu
       signal: AbortSignal.timeout(3000),
     })
     if (!res.ok) return null
-    const b = await res.json()
-    const remaining = b?.remaining_micro_usd
-    const granted = b?.granted_micro_usd
-    return Number.isSafeInteger(remaining) && Number.isSafeInteger(granted) ? { remainingMicroUsd: remaining, grantedMicroUsd: granted } : null
+    const used = (await res.json())?.used_percent
+    return Number.isInteger(used) && used >= 0 && used <= 100 ? { leftPercent: 100 - used } : null
   } catch {
     return null
   }

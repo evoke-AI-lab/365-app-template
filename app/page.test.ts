@@ -103,6 +103,15 @@ describe('the demo form\'s error message', () => {
     expect(en).not.toContain('next month')
   })
 
+  it.each([
+    ['usage_unavailable', '用量服務暫時未能使用，請稍後再試。', 'The usage service is not available at the moment. Please try again shortly.'],
+    ['account_inactive', '這個帳戶已停用。', 'This account is not active.'],
+  ])('%s: its own text in both languages, no copy-it link', (code, zh, en) => {
+    expect(show(code, 'zh-HK')).toContain(`<strong>${zh}</strong>`)
+    expect(show(code, 'en')).toContain(`<strong>${en}</strong>`)
+    for (const locale of ['zh-HK', 'en'] as const) expect(show(code, locale)).not.toContain('<a ')
+  })
+
   it('without a repo URL: the text, no link', () => {
     const en = renderToStaticMarkup(ErrorNotice({ code: 'credit_exhausted', locale: 'en', repoUrl: null }))
     expect(en).toContain('Your free AI credit is used up')

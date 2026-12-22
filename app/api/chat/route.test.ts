@@ -67,6 +67,17 @@ describe('POST /api/chat', () => {
     expect(await res.json()).toEqual({ error: { code: 'credit_exhausted' } })
   })
 
+  it.each([
+    [503, 'usage_unavailable'],
+    [403, 'account_inactive'],
+  ] as const)('answers %i with the code %s', async (status, code) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    streamChat.mockRejectedValue(new AiError(code))
+    const res = await post(JSON.stringify({ prompt: 'hello' }))
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: { code } })
+  })
+
   it('logs a failure, but not a reader who pressed Stop or left', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     streamChat.mockRejectedValue(new AiError('upstream_error', 'The AI provider answered HTTP 500.'))

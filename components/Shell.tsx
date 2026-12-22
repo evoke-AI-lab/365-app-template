@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { getBalance } from '@/lib/ai'
 import { getBrandName, getMode, getPortalUrl, getRepoUrl, getSlug, manifest } from '@/lib/config'
-import { formatUsd, t } from '@/lib/i18n'
+import { t } from '@/lib/i18n'
 import type { AppUser } from '@/lib/user'
 
 /**
@@ -29,7 +29,7 @@ export async function Shell({ user, children }: { user: AppUser; children: React
             <span className="bar-end">
               {balance && (
                 <a href={`${portalUrl}/credit`} className="bar-credit">
-                  {t(locale, 'credit')} {formatUsd(balance.remainingMicroUsd)}
+                  {t(locale, 'credit', { percent: String(balance.leftPercent) })}
                 </a>
               )}
               <span className="bar-user">{user.name}</span>
