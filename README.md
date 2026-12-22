@@ -79,7 +79,7 @@ App 有兩種執行方式：
 
    | 欄位 | 意思 |
    |---|---|
-   | `slug` | App 的網址第一段，也就是 `basePath`。只可以用小寫英文、數字和 `-`，最多 40 字，要以英文或數字開頭，登記後不可以更改。不可以是 `api`、`apps`、`admin`、`credit`、`_next`、`login`、`logout`、`media`、`static`、`.well-known`、`auth`、`health`。 |
+   | `slug` | App 的網址第一段，也就是 `basePath`。只可以用小寫英文、數字和 `-`，最多 40 字，要以英文或數字開頭，登記後不可以更改。不可以是 `api`、`apps`、`admin`、`credit`、`_next`、`login`、`logout`、`media`、`static`、`.well-known`、`auth`、`health`、`settings`、`en`。 |
    | `name` | App 名稱，`zh-HK` 和 `en` 各一個，最多 60 字。 |
    | `tagline` | 一句話簡介，顯示在目錄，`zh-HK` 和 `en` 各一個，最多 140 字。 |
    | `description` | 介紹，顯示在 App 頁，`zh-HK` 和 `en` 各一個，最多 4000 字。 |
@@ -266,7 +266,7 @@ What to change next:
 
    | Field | Meaning |
    |---|---|
-   | `slug` | The first part of the app's address, and its `basePath`. Lower-case letters, digits and `-` only, at most 40 characters, starting with a letter or digit; it cannot be changed once registered. It must not be `api`, `apps`, `admin`, `credit`, `_next`, `login`, `logout`, `media`, `static`, `.well-known`, `auth` or `health`. |
+   | `slug` | The first part of the app's address, and its `basePath`. Lower-case letters, digits and `-` only, at most 40 characters, starting with a letter or digit; it cannot be changed once registered. It must not be `api`, `apps`, `admin`, `credit`, `_next`, `login`, `logout`, `media`, `static`, `.well-known`, `auth`, `health`, `settings` or `en`. |
    | `name` | The app's name, one for `zh-HK` and one for `en`, at most 60 characters. |
    | `tagline` | One line shown in the directory, `zh-HK` and `en`, at most 140 characters. |
    | `description` | Shown on the app's page, `zh-HK` and `en`, at most 4000 characters. |
