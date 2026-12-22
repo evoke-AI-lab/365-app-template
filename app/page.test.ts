@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {} }) }))
 import Home from '@/app/page'
 import { DemoForm, ErrorNotice } from '@/app/DemoForm'
 import { Notice } from '@/components/Shell'
-import { getSlug } from '@/lib/config'
+import { TEMPLATE_REPO_URL, getSlug, manifest } from '@/lib/config'
 
 const user = { id: 'u1', name: 'Chan Tai Man', userType: 'school', schools: [], locale: 'en', token: 'identity-token' }
 
@@ -59,6 +59,19 @@ describe('with a user', () => {
     expect(Object.keys(form.props as object).sort()).toEqual(['locale', 'repoUrl'])
     expect(JSON.stringify(form.props)).not.toContain('identity-token')
   })
+
+  it('standalone, gives the form no repo URL while 365.json still has the address of the template', async () => {
+    vi.stubEnv('PORTAL_URL', '')
+    getUser.mockResolvedValue(user)
+    const { repoUrl } = manifest
+    manifest.repoUrl = TEMPLATE_REPO_URL
+    try {
+      const form = elements(await Home()).find((e) => e.type === DemoForm)!
+      expect(form.props).toMatchObject({ repoUrl: null })
+    } finally {
+      manifest.repoUrl = repoUrl
+    }
+  })
 })
 
 describe('the demo form', () => {
@@ -88,6 +101,12 @@ describe('the demo form\'s error message', () => {
     expect(en).toContain('Your free AI credit is used up')
     expect(en).toContain(`href="${repoUrl}"`)
     expect(en).not.toContain('next month')
+  })
+
+  it('without a repo URL: the text, no link', () => {
+    const en = renderToStaticMarkup(ErrorNotice({ code: 'credit_exhausted', locale: 'en', repoUrl: null }))
+    expect(en).toContain('Your free AI credit is used up')
+    expect(en).not.toContain('<a ')
   })
 
   it('other errors: only their own text, no link', () => {

@@ -5,10 +5,11 @@ import { getBrandName, manifest } from '@/lib/config'
 import { getUser } from '@/lib/user'
 import './globals.css'
 
-/** The tab title: this app's name (from 365.json) in the user's language, then the brand. */
+/** The tab title: this app's name (from 365.json) in the user's language, then the brand if there is one. */
 export async function generateMetadata(): Promise<Metadata> {
   const locale = (await getUser())?.locale ?? 'zh-HK'
-  return { title: `${manifest.name[locale]} – ${getBrandName()}` }
+  const brand = getBrandName()
+  return { title: manifest.name[locale] + (brand && ` – ${brand}`) }
 }
 // Every page shows the user of the current request, so none may be rendered once at build time and reused.
 export const dynamic = 'force-dynamic'

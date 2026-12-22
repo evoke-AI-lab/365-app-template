@@ -1,6 +1,7 @@
 import 'server-only'
 import { headers } from 'next/headers'
 import { getMode } from '@/lib/config'
+import { localeFrom } from '@/lib/i18n'
 import { verifyIdentity } from '@/lib/identity'
 
 export type AppUser = {
@@ -13,13 +14,13 @@ export type AppUser = {
   token: string | null
 }
 
-const LOCAL_USER: AppUser = { id: 'local', name: 'Local user', userType: 'local', schools: [], locale: 'zh-HK', token: null }
+const LOCAL_USER: Omit<AppUser, 'locale'> = { id: 'local', name: 'Local user', userType: 'local', schools: [], token: null }
 
 /** The signed-in user, or null when there is none. Call it in every page and route that shows or changes user data. */
 export async function getUser(): Promise<AppUser | null> {
   switch (getMode()) {
     case 'standalone':
-      return LOCAL_USER
+      return { ...LOCAL_USER, locale: localeFrom((await headers()).get('accept-language')) }
     case 'portal':
       return verifyIdentity((await headers()).get('x-365-identity'))
     default:

@@ -1,6 +1,6 @@
 import { DemoForm } from '@/app/DemoForm'
 import { Notice } from '@/components/Shell'
-import { manifest } from '@/lib/config'
+import { getRepoUrl, manifest } from '@/lib/config'
 import { getUser } from '@/lib/user'
 
 // The demo: replace this page with your own app.
@@ -12,7 +12,7 @@ export default async function Home() {
   return (
     <>
       <h1>{manifest.tagline[user.locale]}</h1>
-      <DemoForm locale={user.locale} repoUrl={manifest.repoUrl} />
+      <DemoForm locale={user.locale} repoUrl={getRepoUrl()} />
     </>
   )
 }

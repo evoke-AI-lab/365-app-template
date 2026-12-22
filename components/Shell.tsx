@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { getBalance } from '@/lib/ai'
-import { getBrandName, getMode, getPortalUrl, getSlug, manifest } from '@/lib/config'
+import { getBrandName, getMode, getPortalUrl, getRepoUrl, getSlug, manifest } from '@/lib/config'
 import { formatUsd, t } from '@/lib/i18n'
 import type { AppUser } from '@/lib/user'
 
@@ -13,6 +13,7 @@ export async function Shell({ user, children }: { user: AppUser; children: React
   const portalUrl = getMode() === 'portal' ? getPortalUrl() : null
   const balance = portalUrl ? await getBalance(user) : null
   const brand = getBrandName()
+  const repoUrl = getRepoUrl()
 
   return (
     <div className="shell">
@@ -37,11 +38,13 @@ export async function Shell({ user, children }: { user: AppUser; children: React
         </div>
       </header>
       <main id="main" className="page">{children}</main>
-      <footer className="foot">
-        <a href={manifest.repoUrl} target="_blank" rel="noopener noreferrer">
-          {t(locale, 'source')}<span className="sr-only">{t(locale, 'newTab')}</span>
-        </a>
-      </footer>
+      {repoUrl && (
+        <footer className="foot">
+          <a href={repoUrl} target="_blank" rel="noopener noreferrer">
+            {t(locale, 'source')}<span className="sr-only">{t(locale, 'newTab')}</span>
+          </a>
+        </footer>
+      )}
     </div>
   )
 }
