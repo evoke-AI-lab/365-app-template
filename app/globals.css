@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+
+/* The shell and demo styles. Tailwind is here too, for your own pages. The system font only: no web font to download. */
+
+/* The brand colour, written once: Tailwind's `brand` colour (bg-brand, text-brand…) and the shell's --brand. */
+@theme {
+  --color-brand: #174f7f;
+}
+
+:root {
+  --brand: var(--color-brand);
+  --brand-strong: #0f3a5e;
+  --brand-tint: #e8f0f7;
+  --ink: #17232e;
+  --ink-2: #4b5967;
+  --line: #dde5ec;
+  --mist: #f3f6f9;
+  --danger: #a3261b;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang HK', 'Noto Sans HK',
+    'Microsoft JhengHei', sans-serif;
+  --font-zh: 'PingFang HK', 'Noto Sans HK', 'Microsoft JhengHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+html { color: var(--ink); background: #fff; font-family: var(--font); line-height: 1.5; }
+:lang(zh-HK) { font-family: var(--font-zh); }
+:lang(en) { font-family: var(--font); }
+a { color: var(--brand); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+.bar { border-bottom: 1px solid var(--line); background: #fff; }
+.bar-row { max-width: 960px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 16px; min-height: 52px; }
+.bar-back { font-weight: 700; text-decoration: none; white-space: nowrap; }
+.bar-app { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-back + .bar-app { padding-left: 16px; border-left: 1px solid var(--line); }
+.bar-end { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 14px; white-space: nowrap; }
+.bar-credit { background: var(--brand-tint); color: var(--brand); font-weight: 600; padding: 4px 10px; border-radius: 99px; text-decoration: none; }
+.bar-user { color: var(--ink-2); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+
+.page { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 32px 24px 48px; }
+.page h1 { font-size: 24px; font-weight: 700; line-height: 1.3; margin-bottom: 24px; }
+
+.foot { border-top: 1px solid var(--line); padding: 16px 24px; text-align: center; font-size: 14px; }
+
+.demo { display: grid; gap: 12px; max-width: 720px; }
+.demo label { font-weight: 600; }
+.demo textarea { font: inherit; padding: 10px 12px; border: 1px solid #b9c7d3; border-radius: 8px; resize: vertical; }
+.demo textarea:focus-visible { outline-offset: 0; border-color: var(--brand); }
+.demo button { justify-self: start; font: inherit; font-weight: 600; padding: 8px 20px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; }
+.demo button:hover { background: var(--brand-strong); }
+.demo button.secondary { background: #fff; color: var(--brand); }
+.demo button.secondary:hover { background: var(--brand-tint); }
+.demo h2 { font-size: 15px; font-weight: 600; color: var(--ink-2); margin-top: 12px; }
+.answer { min-height: 6rem; padding: 14px 16px; background: var(--mist); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.error { display: grid; gap: 4px; color: var(--danger); background: #fdf1ef; border: 1px solid #f1c8c2; border-radius: 8px; padding: 10px 14px; }
+.error strong { font-weight: 600; }
+
+.notice { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px; text-align: center; }
+.notice h1 { font-size: 20px; font-weight: 700; }
+
+@media (max-width: 480px) {
+  .bar-row { flex-wrap: wrap; padding: 8px 16px; gap: 8px 12px; }
+  .bar-end { margin-left: 0; width: 100%; justify-content: space-between; }
+  .page { padding: 24px 16px 40px; }
+  .page h1 { font-size: 20px; }
+}

@@ -1,0 +1,9 @@
+node_modules
+.next
+.env*
+!.env.example
+test-results
+.superpowers
+.DS_Store
+next-env.d.ts
+*.tsbuildinfo

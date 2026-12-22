@@ -1,0 +1,14 @@
+{
+  "slug": "demo",
+  "name": { "zh-HK": "示範 App", "en": "Demo app" },
+  "tagline": { "zh-HK": "輸入一段文字，AI 逐字回應", "en": "Type something and the AI answers as it writes" },
+  "description": { "zh-HK": "365 App 範本的示範頁。", "en": "The demo page of the 365 app template." },
+  "audiences": ["teacher"],
+  "subjects": ["cross"],
+  "levels": ["primary", "secondary"],
+  "usesAi": true,
+  "licence": "MIT",
+  "repoUrl": "https://github.com/evoke-AI-lab/365-app-template",
+  "author": "Evoke AI Lab",
+  "screenshots": []
+}

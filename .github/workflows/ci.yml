@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6 # the pnpm version comes from packageManager in package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Build (standalone)
+        run: pnpm build
+      - name: The standalone build has its server and no base path
+        run: |
+          test -f .next/standalone/server.js || { echo "expected .next/standalone/server.js, found no such file (next.config.ts must set output: 'standalone')"; exit 1; }
+          found="$(jq -r .basePath .next/routes-manifest.json)"
+          echo "base path: expected \"\", found \"$found\""
+          test "$found" = ""
+      - name: Build (under the portal)
+        run: pnpm build
+        env:
+          PORTAL_URL: https://example.invalid
+      - name: The portal build lives under the slug in 365.json
+        run: |
+          expected="/$(jq -r .slug 365.json)"
+          found="$(jq -r .basePath .next/routes-manifest.json)"
+          echo "base path: expected \"$expected\", found \"$found\""
+          test "$found" = "$expected"

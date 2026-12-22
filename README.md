@@ -1,0 +1,355 @@
+# 365 App template
+
+[中文](#中文) | [English](#english)
+
+---
+
+## 中文
+
+一個很輕的 Next.js 16 起點，用來寫可以放進 365 的 App，也可以抄走之後自己託管。裏面有：`getUser()`（取得現在的用戶）、`streamChat()`（呼叫 AI，逐字回應）、共用外殼、一個示範頁，以及 `365.json`（App 的自我介紹）。沒有資料庫，沒有登入程式，repo 裏沒有任何 key。
+
+App 有兩種執行方式：
+
+| | 獨立模式（standalone） | 365 模式 |
+|---|---|---|
+| 用在哪裏 | 本機開發；抄走後自己託管 | 放在 365 之下 |
+| 登入 | 沒有，永遠是一個固定的本機用戶 | 由 365 處理，App 沒有登入程式 |
+| AI | 用你自己的 AI 服務和 key | 用 365 的 AI 閘口，App 沒有任何 key |
+| 路徑 | `/` | `/<slug>`（`basePath`） |
+| 怎樣選 | 不設定 `PORTAL_URL` | 建置（build）和執行時都設定 `PORTAL_URL` |
+
+### 一、在本機跑起來
+
+需要 Node.js 24 和 pnpm 10。
+
+1. 取得程式碼。在 GitHub 按「Use this template」開一個新 repo，再 clone；或直接 clone 這個 repo：
+
+   ```bash
+   git clone https://github.com/evoke-AI-lab/365-app-template.git my-app
+   cd my-app
+   ```
+
+2. 安裝：
+
+   ```bash
+   pnpm install
+   ```
+
+3. 複製環境設定檔：
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+4. 用文字編輯器打開 `.env.local`，把這三行前面的 `#` 刪去，填上你自己的 AI 服務（任何與 OpenAI 相容的服務都可以；三項都要填，沒有預設的服務）。下面是格式範例，值是假的：
+
+   ```
+   AI_BASE_URL=https://api.example.com/v1
+   AI_API_KEY=你的-key
+   AI_MODEL=模型名稱
+   ```
+
+   `AI_BASE_URL` 是服務的 `/v1` 網址，App 會自己加上 `/chat/completions`。
+
+5. 啟動：
+
+   ```bash
+   pnpm dev
+   ```
+
+6. 在瀏覽器打開 <http://localhost:3651>。輸入一段文字，按「傳送」，AI 會逐字回應。不用登入。
+
+如果沒有填齊三項，頁面仍然會打開，但按「傳送」只會顯示「出現問題，請再試一次。」；終端機會說明缺了哪一項。
+
+接着改的地方：
+
+- `app/page.tsx`（和 `app/DemoForm.tsx`）是示範頁，換成你自己的 App，同時刪去示範頁的測試 `app/page.test.ts`。其他測試不依賴示範頁，也不依賴 `365.json` 裏的 slug。
+- `365.json` 是 App 的自我介紹（見下一節）。
+- `lib/i18n.ts` 是所有畫面文字，每個字串都要有 `zh-HK` 和 `en`。
+- 在伺服器端呼叫 AI：`streamChat(user, messages)`（`lib/ai.ts`）回傳一個文字串流，用法見 `app/api/chat/route.ts`。出錯時會拋出 `AiError`，帶有 `credit_exhausted`、`rate_limited`、`ai_paused` 等 `code`。
+- `pnpm test` 執行測試。
+
+### 二、放進 365
+
+1. **填好 `365.json`。** 入口網站會讀這個檔案來填表。
+
+   | 欄位 | 意思 |
+   |---|---|
+   | `slug` | App 的網址第一段，也就是 `basePath`。只可以用小寫英文、數字和 `-`，最多 40 字，要以英文或數字開頭，登記後不可以更改。不可以是 `api`、`apps`、`admin`、`credit`、`_next`、`login`、`logout`、`media`、`static`、`.well-known`、`auth`、`health`。 |
+   | `name` | App 名稱，`zh-HK` 和 `en` 各一個，最多 60 字。 |
+   | `tagline` | 一句話簡介，顯示在目錄，`zh-HK` 和 `en` 各一個，最多 140 字。 |
+   | `description` | 介紹，顯示在 App 頁，`zh-HK` 和 `en` 各一個，最多 4000 字。 |
+   | `audiences` | 對象，至少一個：`teacher`、`student`、`admin`。 |
+   | `subjects` | 科目，至少一個：`chinese`、`english`、`maths`、`stem`、`sen`、`cross`。 |
+   | `levels` | 級別，至少一個：`primary`、`secondary`。 |
+   | `usesAi` | `true` 或 `false`：App 有沒有用 365 的 AI 額度。 |
+   | `licence` | 授權，例如 `MIT`。 |
+   | `repoUrl` | 這個 App 的 GitHub 網址，形式是 `https://github.com/<owner>/<repo>`。頁尾的「在 GitHub 查看原始碼」和額度用完時的「複製這個 App」都連結到這裏。 |
+   | `author` | 作者名稱（可不填）。 |
+   | `screenshots` | 截圖網址的陣列，每個都是 `https://` 開頭，最多 10 個，可以是空陣列。 |
+
+   另外可以加 `icon`（`https://` 開頭的圖示網址，可不填）。
+
+2. **把程式碼放到 GitHub 的公開 repo，`365.json` 在預設 branch 上。** 入口網站從那裏讀 `365.json`，上架也要求是公開 repo。
+
+3. **為 365 建置。** 365 模式在建置時決定：`PORTAL_URL` 會把 `basePath` 固定成 `365.json` 裏的 slug，所以建置時一定要設定，執行時也要設定同一個值。`PORTAL_URL` 是入口網站的網址，例如：
+
+   ```bash
+   PORTAL_URL=https://365.example.com pnpm build
+   ```
+
+   為 365 建置的程式，如果啟動時沒有 `PORTAL_URL`，會故意拒絕所有請求（回應是 503：頁面顯示一頁簡短的「這個 App 尚未完成設定」，不提設定細節；API 路徑回 JSON，訊息為 `Misconfigured: PORTAL_URL is required for a portal build.`），不會當作獨立模式執行，否則所有人都會被當成那個本機用戶。健康檢查 `/<slug>/api/health` 這時也回 503，所以入口網站的「測試連線」會說 App 未為這個入口網站設定好，主機的健康檢查也不會通過。
+
+4. **部署到它自己的網址。** Evoke 的 365 入口網站在 Azure App Service 上運行，每個 App 在那裏有自己的 web app；這個入口網站接受 `https://<name>.azurewebsites.net` 形式的 App 網址（自己營運入口網站的人，要自己設定允許的名單）。第一個 App [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp) 是可以參考的實例，用 GitHub Actions 部署（`.github/workflows/deploy.yml`）：它是有自己小型伺服器的 Vite App，所以建置步驟和這個 template 不同；同樣適用的是部署前先測試、把 publish profile 存為 GitHub secret，以及部署後做健康檢查。在 Azure 刪除 App 的 web app 之前，要先在入口網站刪除這個 App（只按「下架」不足夠，因為超級管理員仍然可以打開草稿），否則其他人可能取得空出來的網址，收到入口網站轉送過去的訪客。
+
+   任何主機都需要：
+
+   - Node.js 24。
+   - `pnpm install`、`pnpm build`、`pnpm start`。
+   - 環境變數：`PORTAL_URL`（建置和執行都要，值相同）；可選 `BRAND_NAME`（App 內顯示的產品名稱，預設 `365`）、`PORT`（預設 3651）、`HOST`（預設 `localhost`；要讓其他電腦連入，設為 `0.0.0.0`）。365 模式**不用**任何 `AI_*` 變數。
+   - 健康檢查：`GET /<slug>/api/health`，不需要登入，正常時回 `200` 和 `{"ok":true,"slug":"<slug>"}`；為 365 建置但啟動時沒有 `PORTAL_URL`，就回 `503` 和 `{"ok":false,"error":"misconfigured"}`。其他頁面和 API 路徑沒有入口網站簽發的憑證都回 401（Next.js 自己的 `/_next/static/` 和 `/favicon.ico` 不經過這道閘）。
+
+5. **由 365 的超級管理員登記。** 到入口網站的「管理 App」，按「新增 App」：貼上 repo 網址，按「讀取」（用 `365.json` 填好欄位）；「App 放在哪裏」選「託管在這裏」，在「App 伺服器的網址」填上第 4 步得到的網址（`https://` 開頭，在本機試用時例外，見下面；只填網址，不要加路徑；入口網站自己會加上 `/<slug>`，而且主機要在入口網站允許的名單內）；按「測試連線」；最後按「上架」。App 會即時出現在目錄，也可以打開（入口網站在多部伺服器上運行時，其他伺服器最多一分鐘後跟上）。
+
+   `365.json` 的 `slug` 要和登記的 slug 一樣，「測試連線」會檢查 `/<slug>/api/health` 回答的 slug。不一樣就不會通過。
+
+在 365 模式，App 沒有 AI key，也沒有登入程式；入口網站的 AI 閘口暫時只接受文字訊息。
+
+#### 在本機的入口網站之下試用
+
+需要有權存取 `365-portal` 這個 repo（它是私人的），在同一部電腦上有這個入口網站，並且可以用超級管理員登入（見它的 README）。
+
+沒有存取權的話，略過以下步驟：以獨立模式執行 App（見第一節），其餘靠這個 template 的測試（`pnpm test`，包括閘門和身份憑證的檢查）和 CI 裏的 365 建置（`.github/workflows/ci.yml`，每次 push 都為 365 建置一次，並檢查 `basePath` 是 `365.json` 裏的 slug）。兩者都不會在真正的入口網站之下執行你的 App。
+
+1. 在入口網站的資料夾執行 `pnpm mock-ai`（代替真正的 AI 服務），並確認入口網站的 `.env.local` 有 `ALLOW_LOCAL_UPSTREAM=true`（預設就是這樣），入口網站才會接受 `localhost` 的 App 網址。
+2. 啟動入口網站（`pnpm dev`，在 <http://localhost:3650>），以超級管理員登入。
+3. 在這個 App 的資料夾為本機的入口網站建置，然後在 3651 埠啟動：
+
+   ```bash
+   PORTAL_URL=http://localhost:3650 pnpm build
+   PORTAL_URL=http://localhost:3650 pnpm start
+   ```
+
+4. 在入口網站的「管理 App」按「新增 App」。手動填表（repo 已經在 GitHub 的話，可以按「讀取」），slug 要和 `365.json` 的一樣（template 是 `demo`）。「App 放在哪裏」選「託管在這裏」，「App 伺服器的網址」填 `http://localhost:3651`。按「測試連線」，再按「上架」或「儲存為草稿」。
+5. 打開 <http://localhost:3650/demo>（`demo` 換成你的 slug）。
+
+直接打開 <http://localhost:3651/demo> 沒有入口網站簽發的憑證，只會顯示「請由 365 進入」。
+
+### 三、抄走之後自己託管
+
+獨立模式只需要三個環境變數：`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`，對象是任何與 OpenAI 相容的服務。不要設定 `PORTAL_URL`。
+
+```bash
+pnpm install
+pnpm build
+AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=你的-key AI_MODEL=模型名稱 pnpm start
+```
+
+- `pnpm start` **不會**讀取 `.env.local`（`pnpm dev` 和 `pnpm build` 會）。請在主機的環境變數或啟動指令裏設定這些變數。
+- 預設在 <http://localhost:3651>。用 `PORT` 改埠號；要讓其他電腦連入，設 `HOST=0.0.0.0`。
+- 獨立模式沒有登入：任何連得上這個網址的人都可以用你的 AI key。只放在自己的電腦，或放在你自己的登入或網絡限制之後。
+
+### App 可以從 `getUser()` 得到甚麼
+
+`getUser()`（`lib/user.ts`）在伺服器端回傳現在的用戶，沒有用戶時回傳 `null`：
+
+- `id`：用戶的識別碼。
+- `name`：顯示名稱。
+- `userType`：`school` 或 `personal`（獨立模式是 `local`）。
+- `schools`：所屬學校，每間有 `id`、`name` 和 `role`（`ADMIN`、`TEACHER` 或 `STUDENT`）；個人帳戶是空陣列。
+- `locale`：介面語言，`zh-HK` 或 `en`。
+- `token`：入口網站簽發的憑證，`streamChat()` 用它呼叫入口網站的 AI 閘口；獨立模式是 `null`。它只可以留在伺服器：不要把整個 `user` 傳給 client component，只傳需要的欄位（示範頁只傳 `locale`）。
+
+沒有電郵地址。獨立模式永遠回傳同一個本機用戶：`id` 是 `local`，沒有學校，語言是 `zh-HK`。
+
+在 365 模式，入口網站每次轉送請求都簽發一個新的身份憑證，有效 5 分鐘；App 會接受它 5 分鐘，再加最多 30 秒，讓入口網站和 App 伺服器的時鐘可以相差一點。
+
+### 放在 365 之下要守的規矩
+
+所有 App 共用一個網域，所以有這些規矩。template 已經照做，你加新東西時也要守：
+
+1. **每個顯示或改動用戶資料的頁面和 route handler，都要自己呼叫 `getUser()`，是 `null` 就停。** `proxy.ts` 是第一道閘，這是第二道鎖；layout 保護不了頁面，因為 Next.js 會獨立渲染每個頁面。
+2. **不要加根目錄的 catch-all 頁面（`app/[...slug]`），除非裏面呼叫 `getUser()`。** 找不到的靜態檔案的請求可能不經過閘門就到達這種頁面。
+3. **所有連結和資源都經 `basePath`；** 在瀏覽器端的程式用 `process.env.NEXT_PUBLIC_BASE_PATH` 組成 API 網址（例如 `` `${process.env.NEXT_PUBLIC_BASE_PATH}/api/chat` ``）。因為 365 模式下 App 在 `/<slug>` 之下，獨立模式則在 `/`，這樣兩種模式都對。
+4. **連結到入口網站或其他 App 用普通的 `<a>`，不用 `<Link>`。** 跨 App 一定要整頁載入，`<Link>` 只在同一個 App 內換頁。
+5. **不要把 `x-365-identity`（用戶的憑證）傳到瀏覽器、client component、回應或 log。** 它等於用戶的身份，也用來動用他的 AI 額度。`getUser()` 回傳的 `token` 只留在伺服器。
+6. **不要設定路徑是 `/` 的 cookie；瀏覽器儲存空間的 key 一律用 `storageKey()`（`lib/storage.ts`）。** 網域上所有 App 都讀得到所有瀏覽器儲存空間和 cookie：`storageKey()` 只是避免 key 互相覆蓋，不會隱藏任何東西，所以私人資料不要放在那裏。瀏覽器儲存空間在登出後仍然保留，學校的公用電腦上下一位用戶也看得到，所以用戶輸入的內容（例如提示、草稿）也不要放在那裏；示範頁就甚麼都沒有儲存。
+7. **會改動資料的 API route，要求 `content-type: application/json`**，示範的 `app/api/chat/route.ts` 就是這樣。跨網站的 HTML 表單送不出這個類型，這樣可以擋住其他網站偽造的請求；但擋不住同一網域上的其他 App，它們可以用訪客的身份呼叫你的 route（所以第 1 條的 `getUser()` 檢查仍然要做，而且只加入信任的 App）。
+8. **`next/image` 可以用，但不會優化圖片**（`next.config.ts` 已設定）。在入口網站之下，Next.js 的圖片優化器取不到 App 自己的圖片。
+9. **App 不可以有 service worker，** 所以沒有離線模式，沒有推送通知，也不可以用依賴 service worker 的 PWA 外掛程式。所有 App 共用入口網站的網址，一個 App 的 service worker 連入口網站自己的頁面也可以代為回應，而且 App 下架後仍然留在瀏覽器。因此，瀏覽器下載 service worker 的程式檔時，入口網站會回 403，`navigator.serviceWorker.register()` 會失敗（reject）。註冊 service worker 的程式一定要處理這個失敗（例如加上 `.catch()`），讓頁面照常運作。獨立模式不受影響。
+
+---
+
+## English
+
+A very light Next.js 16 starter for apps that live in 365, and that you can also copy away and host yourself. It contains `getUser()` (the current user), `streamChat()` (call the AI, answer as it is written), a shared shell, a demo page and `365.json` (the app's introduction). There is no database, no login code and no key in the repo.
+
+An app runs in one of two modes:
+
+| | Standalone | 365 mode |
+|---|---|---|
+| Used for | Local development; hosting a copy yourself | Apps living under 365 |
+| Login | None; always one fixed local user | Handled by 365; the app has no login code |
+| AI | Your own AI service and key | 365's AI gateway; the app holds no key |
+| Paths | `/` | `/<slug>` (`basePath`) |
+| How to choose | Do not set `PORTAL_URL` | Set `PORTAL_URL` when you build and when you run |
+
+### 1. Run it on your machine
+
+You need Node.js 24 and pnpm 10.
+
+1. Get the code. On GitHub press "Use this template" to make a new repo and clone that, or clone this repo directly:
+
+   ```bash
+   git clone https://github.com/evoke-AI-lab/365-app-template.git my-app
+   cd my-app
+   ```
+
+2. Install:
+
+   ```bash
+   pnpm install
+   ```
+
+3. Copy the environment file:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+4. Open `.env.local` in a text editor, remove the `#` in front of these three lines and fill in your own AI service (any OpenAI-compatible service works; all three are required and there is no default service). This is the format, with made-up values:
+
+   ```
+   AI_BASE_URL=https://api.example.com/v1
+   AI_API_KEY=your-key
+   AI_MODEL=model-name
+   ```
+
+   `AI_BASE_URL` is the service's `/v1` address; the app adds `/chat/completions` itself.
+
+5. Start it:
+
+   ```bash
+   pnpm dev
+   ```
+
+6. Open <http://localhost:3651> in a browser. Type something and press "Send"; the AI answers as it writes. No login.
+
+If the three values are not all set, the page still opens, but "Send" only shows "Something went wrong. Please try again."; the terminal says which one is missing.
+
+What to change next:
+
+- `app/page.tsx` (with `app/DemoForm.tsx`) is the demo page. Replace it with your own app and delete the demo's tests, `app/page.test.ts`, with it. The other tests depend neither on the demo page nor on the slug in `365.json`.
+- `365.json` is the app's introduction (see the next part).
+- `lib/i18n.ts` holds every string on screen; each one needs `zh-HK` and `en`.
+- To call the AI on the server: `streamChat(user, messages)` (`lib/ai.ts`) returns a text stream; see `app/api/chat/route.ts`. Failures throw `AiError`, whose `code` is `credit_exhausted`, `rate_limited`, `ai_paused` and so on.
+- `pnpm test` runs the tests.
+
+### 2. Put it into 365
+
+1. **Fill in `365.json`.** The portal reads this file to fill in its form.
+
+   | Field | Meaning |
+   |---|---|
+   | `slug` | The first part of the app's address, and its `basePath`. Lower-case letters, digits and `-` only, at most 40 characters, starting with a letter or digit; it cannot be changed once registered. It must not be `api`, `apps`, `admin`, `credit`, `_next`, `login`, `logout`, `media`, `static`, `.well-known`, `auth` or `health`. |
+   | `name` | The app's name, one for `zh-HK` and one for `en`, at most 60 characters. |
+   | `tagline` | One line shown in the directory, `zh-HK` and `en`, at most 140 characters. |
+   | `description` | Shown on the app's page, `zh-HK` and `en`, at most 4000 characters. |
+   | `audiences` | Who it is for, at least one of `teacher`, `student`, `admin`. |
+   | `subjects` | At least one of `chinese`, `english`, `maths`, `stem`, `sen`, `cross`. |
+   | `levels` | At least one of `primary`, `secondary`. |
+   | `usesAi` | `true` or `false`: whether the app uses 365's AI credit. |
+   | `licence` | The licence, for example `MIT`. |
+   | `repoUrl` | This app's GitHub address, in the form `https://github.com/<owner>/<repo>`. The footer link "View the source on GitHub" and the "copy this app" link shown when credit runs out both go there. |
+   | `author` | The author's name (optional). |
+   | `screenshots` | An array of screenshot addresses, each starting with `https://`, at most 10; it may be empty. |
+
+   You can also add `icon` (an `https://` address of an icon, optional).
+
+2. **Put the code in a public GitHub repo, with `365.json` on the default branch.** The portal reads `365.json` from there, and publishing needs a public repo.
+
+3. **Build for 365.** 365 mode is chosen at build time: `PORTAL_URL` fixes the `basePath` to the slug in `365.json`, so it must be set when you build, and you must set the same value when you run. `PORTAL_URL` is the portal's address, for example:
+
+   ```bash
+   PORTAL_URL=https://365.example.com pnpm build
+   ```
+
+   A build made for 365 and started without `PORTAL_URL` refuses every request on purpose (the answer is 503: a page gets a short "This app is not set up yet" page that gives no configuration details; an API path gets JSON with the message `Misconfigured: PORTAL_URL is required for a portal build.`), instead of running as standalone: otherwise it would serve everyone as the local user. Its health check `/<slug>/api/health` then answers 503 too, so the portal's "Test connection" says the app is not set up for this portal, and a host's health check fails.
+
+4. **Deploy it to its own address.** Evoke's 365 portal runs on Azure App Service, where each app has a web app of its own; that portal accepts app addresses of the form `https://<name>.azurewebsites.net` (someone who runs their own portal sets their own list of allowed hosts). The first app, [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp), is a working example that deploys with GitHub Actions (`.github/workflows/deploy.yml`): it is a Vite app with its own small server, so its build steps differ from this template's; what carries over is testing before deploying, keeping the publish profile as a GitHub secret, and the health check afterwards. Before you delete an app's web app in Azure, delete the app in the portal (unpublishing is not enough, because super admins can still open a draft); otherwise somebody else could claim the freed address and receive the visitors the portal sends there.
+
+   Any host needs:
+
+   - Node.js 24.
+   - `pnpm install`, `pnpm build`, `pnpm start`.
+   - Environment variables: `PORTAL_URL` (at build and at run, the same value); optional `BRAND_NAME` (the product name shown in the app, default `365`), `PORT` (default 3651) and `HOST` (default `localhost`; set `0.0.0.0` to accept connections from other machines). In 365 mode no `AI_*` variable is needed.
+   - A health check: `GET /<slug>/api/health`, open without login, answers `200` and `{"ok":true,"slug":"<slug>"}` when healthy, and `503` with `{"ok":false,"error":"misconfigured"}` for a build made for 365 started without `PORTAL_URL`. Every other page and API path answers 401 without the identity token the portal signs (Next.js's own `/_next/static/` and `/favicon.ico` skip this gate).
+
+5. **A super admin of 365 registers it.** On the portal's "Manage apps" page choose "Add an app": paste the repo URL and press "Read" (it fills the form from `365.json`); under where the app lives choose "Hosted here" and put the address from step 4 in "App server address" (starts with `https://`, except when trying it on one machine, see below; the address only with no path, because the portal adds `/<slug>` itself, and its host must be on the portal's list of allowed hosts); press "Test connection"; then "Publish". The app appears in the directory and opens at once (if the portal runs on more than one server, the others follow within a minute).
+
+   The `slug` in `365.json` must equal the slug that is registered: "Test connection" checks the slug that `/<slug>/api/health` answers, and fails if it differs.
+
+In 365 mode the app has no AI key and no login code; the portal's AI gateway accepts text messages only for now.
+
+#### Try it under a local portal
+
+You need access to the `365-portal` repository, which is private, the portal on the same machine, and a super admin who can sign in to it (see its README).
+
+Without access, skip the steps below: run the app on its own (part 1), and for the rest rely on this template's tests (`pnpm test`, which cover the gate and the identity token) and on the portal build in its CI (`.github/workflows/ci.yml`, which builds the app for 365 on every push and checks that its `basePath` is the slug in `365.json`). Neither runs your app under a real portal.
+
+1. In the portal's folder run `pnpm mock-ai` (a stand-in for a real AI service), and check that the portal's `.env.local` has `ALLOW_LOCAL_UPSTREAM=true` (the default), so the portal accepts an app address on `localhost`.
+2. Start the portal (`pnpm dev`, at <http://localhost:3650>) and sign in as a super admin.
+3. In this app's folder, build it for the local portal and start it on port 3651:
+
+   ```bash
+   PORTAL_URL=http://localhost:3650 pnpm build
+   PORTAL_URL=http://localhost:3650 pnpm start
+   ```
+
+4. In the portal choose "Manage apps" → "Add an app". Fill in the form by hand (or press "Read" if the repo is on GitHub), with the same slug as in `365.json` (`demo` for the template). Under "Where the app runs" choose "Hosted here" and enter `http://localhost:3651` as the "App server address". Press "Test connection", then "Publish" or "Save as draft".
+5. Open <http://localhost:3650/demo> (with your slug in place of `demo`).
+
+Opened directly, <http://localhost:3651/demo> has no identity token signed by the portal and only shows "Please open this app from 365".
+
+### 3. Host it yourself
+
+Standalone mode needs only three environment variables: `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL`, pointing at any OpenAI-compatible service. Do not set `PORTAL_URL`.
+
+```bash
+pnpm install
+pnpm build
+AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=your-key AI_MODEL=model-name pnpm start
+```
+
+- `pnpm start` does **not** read `.env.local` (`pnpm dev` and `pnpm build` do). Set these variables in your host's environment or in the start command.
+- It listens on <http://localhost:3651> by default. Change the port with `PORT`; set `HOST=0.0.0.0` to accept connections from other machines.
+- Standalone mode has no login: anyone who can reach the address can use your AI key. Keep it on your own computer, or behind your own login or network restrictions.
+
+### What an app can rely on from `getUser()`
+
+`getUser()` (`lib/user.ts`) returns the current user on the server, or `null` when there is none:
+
+- `id`: the user's identifier.
+- `name`: the display name.
+- `userType`: `school` or `personal` (`local` in standalone mode).
+- `schools`: the user's schools, each with `id`, `name` and `role` (`ADMIN`, `TEACHER` or `STUDENT`); empty for a personal account.
+- `locale`: the interface language, `zh-HK` or `en`.
+- `token`: the identity token the portal signed, which `streamChat()` uses to call the portal's AI gateway; `null` in standalone mode. It stays on the server: never pass `user` whole to a client component, pass only the fields it needs (the demo passes only `locale`).
+
+There is no email address. In standalone mode it always returns the same local user: `id` is `local`, no schools, language `zh-HK`.
+
+In 365 mode the portal signs a fresh identity token for every request it forwards, valid for 5 minutes; the app accepts it for those 5 minutes plus up to 30 seconds, so the portal's clock and the app server's may differ a little.
+
+### Rules when living under 365
+
+Every app shares one domain, so these rules apply. The template already follows them; keep to them when you add things:
+
+1. **Every page and route handler that shows or changes anything user-specific calls `getUser()` itself and stops on `null`.** `proxy.ts` is the gate and this is the second lock; a layout cannot protect a page, because Next.js renders each page on its own.
+2. **Do not add a root catch-all page (`app/[...slug]`) without calling `getUser()` in it.** Requests for missing static files can reach such a page without passing the gate.
+3. **All links and assets go through `basePath`;** client code builds API URLs from `process.env.NEXT_PUBLIC_BASE_PATH` (for example `` `${process.env.NEXT_PUBLIC_BASE_PATH}/api/chat` ``). In 365 mode the app lives under `/<slug>` and standalone under `/`, so this one form is right in both.
+4. **Links to the portal or to other apps are a plain `<a>`, not `<Link>`.** Moving between apps must be a full page load; `<Link>` only changes pages inside one app.
+5. **Never send `x-365-identity` (the user's token) to the browser, into a client component, a response or a log.** Anyone holding it can act as that user and spend their AI credit. The `token` that `getUser()` returns stays on the server.
+6. **Do not set cookies with path `/`; browser storage keys go through `storageKey()` (`lib/storage.ts`).** Every app on the domain can read all browser storage and cookies: `storageKey()` only stops keys overwriting each other and hides nothing, so nothing private goes there. Browser storage also outlives sign-out, so on a shared school computer the next person sees it: keep what users type (prompts, drafts) out of it too. The demo stores nothing.
+7. **API routes that change anything require `content-type: application/json`,** as `app/api/chat/route.ts` does. A cross-site HTML form cannot send that type, so this stops requests forged by other websites. It does not stop other apps on the same domain, which can call your routes as the visitor (so rule 1's `getUser()` check still applies, and only trusted apps are added).
+8. **`next/image` works but is unoptimised** (already set in `next.config.ts`). Under the portal, Next.js's image optimiser cannot fetch the app's own images.
+9. **An app cannot have a service worker,** so it has no offline mode and no push messages, and cannot use a PWA plugin that depends on one. Every app shares the portal's address, so one app's service worker could answer for the portal's own pages, and it would stay in the browser after the app is taken down. The portal therefore answers 403 when the browser downloads a service worker's script, and `navigator.serviceWorker.register()` rejects. Code that registers one must handle that (for example with `.catch()`), so that the page still works. Standalone mode is not affected.
