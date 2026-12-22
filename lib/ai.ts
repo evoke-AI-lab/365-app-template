@@ -31,6 +31,10 @@ export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: stri
  * portal's AI gateway with the user's identity token (the app holds no key); standalone it goes to your own
  * OpenAI-compatible provider (AI_BASE_URL, AI_API_KEY, AI_MODEL). Throws `AiError`. Cancelling the stream, or aborting
  * `opts.signal`, stops the generation upstream.
+ *
+ * `opts.maxTokens` is sent as `max_completion_tokens`, because newer OpenAI models refuse the old `max_tokens`. A model
+ * that reasons before it answers counts that hidden text too, so a small limit can leave no answer at all.
+ * A service that knows only `max_tokens` may refuse this or ignore it: use that name here then.
  */
 export async function streamChat(
   user: AppUser,
@@ -46,7 +50,7 @@ export async function streamChat(
     res = await fetch(url, {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ...(model && { model }), messages, stream: true, ...(opts.maxTokens && { max_tokens: opts.maxTokens }) }),
+      body: JSON.stringify({ ...(model && { model }), messages, stream: true, ...(opts.maxTokens && { max_completion_tokens: opts.maxTokens }) }),
       signal,
       cache: 'no-store',
     })
