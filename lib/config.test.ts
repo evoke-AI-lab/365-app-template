@@ -87,6 +87,13 @@ describe('getRepoUrl', () => {
     expect(getRepoUrl({}, `${TEMPLATE_REPO_URL}-2`)).toBe(`${TEMPLATE_REPO_URL}-2`)
   })
 
+  it('still knows the address of the template after a copy has replaced that address everywhere', () => {
+    const source = readFileSync(new URL('./config.ts', import.meta.url), 'utf8').toLowerCase()
+    const [owner, repo] = TEMPLATE_REPO_URL.toLowerCase().split('/').slice(-2)
+    expect(owner && repo).toBeTruthy()
+    for (const text of [owner, repo]) expect(source).not.toContain(text)
+  })
+
   it('is kept under the portal, where the template itself runs as the demo app', () => {
     expect(getRepoUrl({ PORTAL_URL: 'http://localhost:3650' }, TEMPLATE_REPO_URL)).toBe(TEMPLATE_REPO_URL)
   })

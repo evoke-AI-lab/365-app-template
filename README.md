@@ -8,7 +8,7 @@
 
 一個很輕的 Next.js 16 起點，用來寫可以放進 365 的 App，也可以抄走之後自己託管。裏面有：`getUser()`（取得現在的用戶）、`streamChat()`（呼叫 AI，逐字回應）、共用外殼、一個示範頁，以及 `365.json`（App 的自我介紹）。沒有資料庫，沒有登入程式，repo 裏沒有任何 key。
 
-**365 是甚麼？** 365（<https://starling-365.azurewebsites.net>）是 StarlingMind 的入口網站，放的是給學校用的免費開源 App。它暫時只列出 StarlingMind 自己的 App，所以第二節只適合自己營運入口網站的人，或與 StarlingMind 合作的人。其他人可以取用程式碼，獨立執行自己的 App（第一和第三節）。
+**365 是甚麼？** 365（<https://starling-365.azurewebsites.net>）是 StarlingMind 的入口網站，放的是給學校用的免費開源 App。它暫時只列出 StarlingMind 自己的 App，所以第二節只適合自己營運入口網站的人，或與 StarlingMind 合作的人。入口網站本身的程式碼並不公開：這個 repo 只有 App 的 template，不能用來架設入口網站。其他人可以取用程式碼，獨立執行自己的 App（第一和第三節）。
 
 App 有兩種執行方式：
 
@@ -106,6 +106,8 @@ App 有兩種執行方式：
 
 4. **部署到它自己的網址。** StarlingMind 的 365 入口網站在 Azure App Service 上運行，每個 App 在那裏有自己的 web app；這個入口網站接受 `https://<name>.azurewebsites.net` 形式的 App 網址（自己營運入口網站的人，要自己設定允許的名單）。第一個 App [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp) 是可以參考的實例，用 GitHub Actions 部署（`.github/workflows/deploy.yml`）：它是有自己小型伺服器的 Vite App，所以建置步驟和這個 template 不同；同樣適用的是部署前先測試、把 publish profile 存為 GitHub secret，以及部署後做健康檢查。在 Azure 刪除 App 的 web app 之前，要先在入口網站刪除這個 App（只按「下架」不足夠，因為超級管理員仍然可以打開草稿），否則其他人可能取得空出來的網址，收到入口網站轉送過去的訪客。
 
+   在 365 之下只執行 App 經過審閱的 `main`。所以要保護 `main`，令所有改動都經 pull request 加入；publish profile 要放在名為 `production`、只有 `main` 可以使用的 GitHub environment，不要放在 repository 層級。放在 repository 層級的話，任何 branch 的 workflow 都讀得到它，可以部署未經審閱的程式碼。
+
    任何主機都需要：
 
    - Node.js 24。
@@ -193,7 +195,7 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=你的-key AI_MODEL=模型名�
 
 A very light Next.js 16 starter for apps that live in 365, and that you can also copy away and host yourself. It contains `getUser()` (the current user), `streamChat()` (call the AI, answer as it is written), a shared shell, a demo page and `365.json` (the app's introduction). There is no database, no login code and no key in the repo.
 
-**What is 365?** 365 (<https://starling-365.azurewebsites.net>) is StarlingMind's portal of free, open source apps for schools. For now it lists only StarlingMind's own apps, so part 2 is for people who run a portal themselves or work with StarlingMind. Everyone else can take the code and run their app on its own (parts 1 and 3).
+**What is 365?** 365 (<https://starling-365.azurewebsites.net>) is StarlingMind's portal of free, open source apps for schools. For now it lists only StarlingMind's own apps, so part 2 is for people who run a portal themselves or work with StarlingMind. The portal's own code is not public: this repo holds only the template for an app, and you cannot set up a portal from it. Everyone else can take the code and run their app on its own (parts 1 and 3).
 
 An app runs in one of two modes:
 
@@ -290,6 +292,8 @@ What to change next:
    A build made for 365 and started without `PORTAL_URL` refuses every request on purpose (the answer is 503: a page gets a short "This app is not set up yet" page that gives no configuration details; an API path gets JSON with the message `Misconfigured: PORTAL_URL is required for a portal build.`), instead of running as standalone: otherwise it would serve everyone as the local user. Its health check `/<slug>/api/health` then answers 503 too, so the portal's "Test connection" says the app is not set up for this portal, and a host's health check fails.
 
 4. **Deploy it to its own address.** StarlingMind's 365 portal runs on Azure App Service, where each app has a web app of its own; that portal accepts app addresses of the form `https://<name>.azurewebsites.net` (someone who runs their own portal sets their own list of allowed hosts). The first app, [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp), is a working example that deploys with GitHub Actions (`.github/workflows/deploy.yml`): it is a Vite app with its own small server, so its build steps differ from this template's; what carries over is testing before deploying, keeping the publish profile as a GitHub secret, and the health check afterwards. Before you delete an app's web app in Azure, delete the app in the portal (unpublishing is not enough, because super admins can still open a draft); otherwise somebody else could claim the freed address and receive the visitors the portal sends there.
+
+   Only the reviewed `main` of an app runs under 365. Protect `main`, so that changes come in by pull request, and store the publish profile in a GitHub environment named `production` that only `main` may use, not at repository level. At repository level a workflow on any branch could read it and deploy code that nobody has reviewed.
 
    Any host needs:
 

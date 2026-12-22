@@ -50,9 +50,12 @@ const en: Record<Key, string> = {
 
 const messages: Record<Locale, Record<Key, string>> = { 'zh-HK': zhHK, en }
 
-/** The first language in an Accept-Language header (browsers list them by preference) that the app knows, else Chinese. */
+/**
+ * The first language in an Accept-Language header (browsers list them by preference) that the app knows, else Chinese.
+ * Cantonese, which has a tag of its own (`yue`), is Chinese here.
+ */
 export function localeFrom(acceptLanguage: string | null): Locale {
-  const known = (acceptLanguage ?? '').split(',').map((s) => /^\s*(zh|en)\s*(?:[-;]|$)/i.exec(s)?.[1].toLowerCase())
+  const known = (acceptLanguage ?? '').split(',').map((s) => /^\s*(zh|yue|en)\s*(?:[-;]|$)/i.exec(s)?.[1].toLowerCase())
   return known.find(Boolean) === 'en' ? 'en' : 'zh-HK'
 }
 

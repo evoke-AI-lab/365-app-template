@@ -53,9 +53,11 @@ export function getBrandName(env: Env = process.env): string {
 
 /**
  * The `repoUrl` this template has in its own 365.json, and so has every new copy. Do not change this line in a copy: it
- * is how a `repoUrl` that nobody has changed yet is recognised. If the template itself moves, change both.
+ * is how a `repoUrl` that nobody has changed yet is recognised. It is in pieces on purpose, so that replacing the
+ * template's address everywhere in a copy does not find it: otherwise the copy's own address would count as unchanged,
+ * and its link would be gone. If the template itself moves, change both.
  */
-export const TEMPLATE_REPO_URL = 'https://github.com/evoke-AI-lab/365-app-template'
+export const TEMPLATE_REPO_URL = 'https://github.com/' + 'evoke' + '-AI-lab/' + '365' + '-app-template'
 
 /**
  * Where the app's source is (`repoUrl` in 365.json), for the links to it. Null standalone while that is still the

@@ -19,6 +19,11 @@ describe('localeFrom', () => {
     expect(localeFrom('ja,zh-TW;q=0.9,en;q=0.8')).toBe('zh-HK')
   })
 
+  it('counts Cantonese (yue) as Chinese', () => {
+    for (const first of ['yue', 'yue-HK', 'yue-Hant-HK', 'YUE-hk']) expect(localeFrom(`${first},en;q=0.8`), first).toBe('zh-HK')
+    expect(localeFrom('en,yue;q=0.8')).toBe('en')
+  })
+
   it('is Chinese when the header is missing or names neither language', () => {
     for (const none of [null, '', '*', 'fr-FR,fr;q=0.9', 'enm,zha']) expect(localeFrom(none), String(none)).toBe('zh-HK')
   })
