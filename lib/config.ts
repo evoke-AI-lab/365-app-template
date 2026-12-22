@@ -43,7 +43,28 @@ export function getPortalUrl(env: Env = process.env): string | null {
   return url ? url.replace(/\/+$/, '') : null
 }
 
-/** The product name shown to people. The only place its default is written. */
+/**
+ * The product name shown to people: BRAND_NAME, or the portal's name when the app was made for the portal. Empty
+ * standalone without BRAND_NAME: a copy carries no name but its own. The only place the default is written.
+ */
 export function getBrandName(env: Env = process.env): string {
-  return env.BRAND_NAME?.trim() || '365'
+  return env.BRAND_NAME?.trim() || (getMode(env) === 'standalone' ? '' : '365')
+}
+
+/**
+ * The `repoUrl` this template has in its own 365.json, and so has every new copy. Do not change this line in a copy: it
+ * is how a `repoUrl` that nobody has changed yet is recognised. It is in pieces on purpose, so that replacing the
+ * template's address everywhere in a copy does not find it: otherwise the copy's own address would count as unchanged,
+ * and its link would be gone. If the template itself moves, change both.
+ */
+export const TEMPLATE_REPO_URL = 'https://github.com/' + 'evoke' + '-AI-lab/' + '365' + '-app-template'
+
+/**
+ * Where the app's source is (`repoUrl` in 365.json), for the links to it. Null standalone while that is still the
+ * template's address, so a copy shows no link rather than one to somebody else's repository. Kept under the portal,
+ * where the template itself runs as the demo app.
+ */
+export function getRepoUrl(env: Env = process.env, repoUrl: string = manifest.repoUrl): string | null {
+  const isTemplate = repoUrl.toLowerCase().replace(/(\.git)?\/?$/, '') === TEMPLATE_REPO_URL.toLowerCase()
+  return isTemplate && getMode(env) === 'standalone' ? null : repoUrl
 }

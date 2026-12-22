@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {} }) }))
 import RootLayout, { generateMetadata } from '@/app/layout'
 import { Notice, Shell } from '@/components/Shell'
 import type { AppUser } from '@/lib/user'
-import { getSlug, manifest } from '@/lib/config'
+import { TEMPLATE_REPO_URL, getSlug, manifest } from '@/lib/config'
 
 // The layout and its guard. The demo page has its own tests in app/page.test.ts: delete that file with the demo.
 
@@ -67,12 +67,26 @@ describe('with a user', () => {
 })
 
 describe('the shell', () => {
+  const { repoUrl } = manifest
+  beforeEach(() => { manifest.repoUrl = 'https://github.com/example-owner/example-app' })
+  afterEach(() => { manifest.repoUrl = repoUrl })
+
   it('opens the source link in a new tab, without giving GitHub this page, and says so to screen readers', async () => {
     vi.stubEnv('PORTAL_URL', '') // standalone: no balance to fetch
     const out = html(await Shell({ user: { ...user, locale: 'zh-HK' }, children: child }))
     expect(out).toMatch(/<a href="[^"]+" target="_blank" rel="noopener noreferrer">在 GitHub 查看原始碼<span class="sr-only">（在新分頁開啟）<\/span><\/a>/)
     const en = html(await Shell({ user, children: child }))
     expect(en).toContain('View the source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>')
+    expect(en).toContain('href="https://github.com/example-owner/example-app"')
+  })
+
+  it('standalone, shows no source link while 365.json still has the address of the template', async () => {
+    vi.stubEnv('PORTAL_URL', '')
+    manifest.repoUrl = TEMPLATE_REPO_URL
+    const out = html(await Shell({ user, children: child }))
+    expect(out).toContain('secret page content')
+    expect(out).not.toContain('<a ')
+    expect(out).not.toContain('<footer')
   })
 })
 
@@ -85,5 +99,13 @@ describe('the browser tab title', () => {
     expect((await generateMetadata()).title).toBe(`${manifest.name['zh-HK']} – 365`)
     getUser.mockResolvedValue(null) // the notice: Chinese first, as the page is
     expect((await generateMetadata()).title).toBe(`${manifest.name['zh-HK']} – 365`)
+  })
+
+  it('standalone, is the app\'s own name alone, or with BRAND_NAME when that is set', async () => {
+    vi.stubEnv('PORTAL_URL', '')
+    getUser.mockResolvedValue(user)
+    expect((await generateMetadata()).title).toBe(manifest.name.en)
+    vi.stubEnv('BRAND_NAME', 'Example School')
+    expect((await generateMetadata()).title).toBe(`${manifest.name.en} – Example School`)
   })
 })

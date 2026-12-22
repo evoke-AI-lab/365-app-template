@@ -21,7 +21,7 @@ describe('getUser', () => {
 
     headerGet.mockReturnValue('tok')
     expect(await getUser()).toEqual(user)
-    expect(headerGet).toHaveBeenCalledWith('x-365-identity')
+    expect(headerGet.mock.calls).toEqual([['x-365-identity']]) // the token decides the language, not the browser
 
     headerGet.mockReturnValue(null)
     expect(await getUser()).toBeNull()
@@ -43,10 +43,14 @@ describe('getUser', () => {
     expect(verifyIdentity).not.toHaveBeenCalled()
   })
 
-  it('standalone mode: returns the fixed local user and reads no header', async () => {
+  it('standalone mode: returns the fixed local user, in the language of the browser, and looks at no identity', async () => {
     vi.stubEnv('PORTAL_URL', '')
-    expect(await getUser()).toEqual({ id: 'local', name: 'Local user', userType: 'local', schools: [], locale: 'zh-HK', token: null })
-    expect(headersMock).not.toHaveBeenCalled()
+    const local = { id: 'local', name: 'Local user', userType: 'local', schools: [], token: null }
+    headerGet.mockImplementation((name: string) => (name === 'accept-language' ? 'en-GB,en;q=0.9' : 'tok'))
+    expect(await getUser()).toEqual({ ...local, locale: 'en' })
+    headerGet.mockReturnValue(null)
+    expect(await getUser()).toEqual({ ...local, locale: 'zh-HK' })
+    expect(headerGet.mock.calls).toEqual([['accept-language'], ['accept-language']])
     expect(verifyIdentity).not.toHaveBeenCalled()
   })
 })

@@ -8,6 +8,8 @@
 
 一個很輕的 Next.js 16 起點，用來寫可以放進 365 的 App，也可以抄走之後自己託管。裏面有：`getUser()`（取得現在的用戶）、`streamChat()`（呼叫 AI，逐字回應）、共用外殼、一個示範頁，以及 `365.json`（App 的自我介紹）。沒有資料庫，沒有登入程式，repo 裏沒有任何 key。
 
+**365 是甚麼？** 365（<https://starling-365.azurewebsites.net>）是 StarlingMind 的入口網站，放的是給學校用的免費開源 App。它暫時只列出 StarlingMind 自己的 App，所以第二節只適合自己營運入口網站的人，或與 StarlingMind 合作的人。入口網站本身的程式碼並不公開：這個 repo 只有 App 的 template，不能用來架設入口網站。其他人可以取用程式碼，獨立執行自己的 App（第一和第三節）。
+
 App 有兩種執行方式：
 
 | | 獨立模式（standalone） | 365 模式 |
@@ -29,19 +31,21 @@ App 有兩種執行方式：
    cd my-app
    ```
 
-2. 安裝：
+2. 改成你自己的 App。打開 `365.json`，先改這四項：`name`（App 名稱，顯示在頁面頂部和瀏覽器分頁）、`tagline`（示範頁的標題）、`author`（作者）和 `repoUrl`（你自己 repo 的網址）。在獨立模式，你改了 `repoUrl` 之後，頁尾才會出現「在 GitHub 查看原始碼」，所以你的副本不會連到這個 template。其他欄位在放進 365 時才用得着（見第二節）。
+
+3. 安裝：
 
    ```bash
    pnpm install
    ```
 
-3. 複製環境設定檔：
+4. 複製環境設定檔：
 
    ```bash
    cp .env.example .env.local
    ```
 
-4. 用文字編輯器打開 `.env.local`，把這三行前面的 `#` 刪去，填上你自己的 AI 服務（任何與 OpenAI 相容的服務都可以；三項都要填，沒有預設的服務）。下面是格式範例，值是假的：
+5. 用文字編輯器打開 `.env.local`，把這三行前面的 `#` 刪去，填上你自己的 AI 服務（任何與 OpenAI 相容的服務都可以；三項都要填，沒有預設的服務）。下面是格式範例，值是假的：
 
    ```
    AI_BASE_URL=https://api.example.com/v1
@@ -51,20 +55,20 @@ App 有兩種執行方式：
 
    `AI_BASE_URL` 是服務的 `/v1` 網址，App 會自己加上 `/chat/completions`。
 
-5. 啟動：
+6. 啟動：
 
    ```bash
    pnpm dev
    ```
 
-6. 在瀏覽器打開 <http://localhost:3651>。輸入一段文字，按「傳送」，AI 會逐字回應。不用登入。
+7. 在瀏覽器打開 <http://localhost:3651>。App 用你瀏覽器的語言顯示：中文或英文，兩者都不是就用中文。輸入一段文字，按「傳送」（英文版是「Send」），AI 會逐字回應。不用登入。
 
 如果沒有填齊三項，頁面仍然會打開，但按「傳送」只會顯示「出現問題，請再試一次。」；終端機會說明缺了哪一項。
 
 接着改的地方：
 
 - `app/page.tsx`（和 `app/DemoForm.tsx`）是示範頁，換成你自己的 App，同時刪去示範頁的測試 `app/page.test.ts`。其他測試不依賴示範頁，也不依賴 `365.json` 裏的 slug。
-- `365.json` 是 App 的自我介紹（見下一節）。
+- `365.json` 的其他欄位是 App 在 365 的自我介紹（見下一節）。
 - `lib/i18n.ts` 是所有畫面文字，每個字串都要有 `zh-HK` 和 `en`。
 - 在伺服器端呼叫 AI：`streamChat(user, messages)`（`lib/ai.ts`）回傳一個文字串流，用法見 `app/api/chat/route.ts`。出錯時會拋出 `AiError`，帶有 `credit_exhausted`、`rate_limited`、`ai_paused` 等 `code`。
 - `pnpm test` 執行測試。
@@ -100,7 +104,9 @@ App 有兩種執行方式：
 
    為 365 建置的程式，如果啟動時沒有 `PORTAL_URL`，會故意拒絕所有請求（回應是 503：頁面顯示一頁簡短的「這個 App 尚未完成設定」，不提設定細節；API 路徑回 JSON，訊息為 `Misconfigured: PORTAL_URL is required for a portal build.`），不會當作獨立模式執行，否則所有人都會被當成那個本機用戶。健康檢查 `/<slug>/api/health` 這時也回 503，所以入口網站的「測試連線」會說 App 未為這個入口網站設定好，主機的健康檢查也不會通過。
 
-4. **部署到它自己的網址。** Evoke 的 365 入口網站在 Azure App Service 上運行，每個 App 在那裏有自己的 web app；這個入口網站接受 `https://<name>.azurewebsites.net` 形式的 App 網址（自己營運入口網站的人，要自己設定允許的名單）。第一個 App [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp) 是可以參考的實例，用 GitHub Actions 部署（`.github/workflows/deploy.yml`）：它是有自己小型伺服器的 Vite App，所以建置步驟和這個 template 不同；同樣適用的是部署前先測試、把 publish profile 存為 GitHub secret，以及部署後做健康檢查。在 Azure 刪除 App 的 web app 之前，要先在入口網站刪除這個 App（只按「下架」不足夠，因為超級管理員仍然可以打開草稿），否則其他人可能取得空出來的網址，收到入口網站轉送過去的訪客。
+4. **部署到它自己的網址。** StarlingMind 的 365 入口網站在 Azure App Service 上運行，每個 App 在那裏有自己的 web app；這個入口網站接受 `https://<name>.azurewebsites.net` 形式的 App 網址（自己營運入口網站的人，要自己設定允許的名單）。第一個 App [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp) 是可以參考的實例，用 GitHub Actions 部署（`.github/workflows/deploy.yml`）：它是有自己小型伺服器的 Vite App，所以建置步驟和這個 template 不同；同樣適用的是部署前先測試、把 publish profile 存為 GitHub secret，以及部署後做健康檢查。在 Azure 刪除 App 的 web app 之前，要先在入口網站刪除這個 App（只按「下架」不足夠，因為超級管理員仍然可以打開草稿），否則其他人可能取得空出來的網址，收到入口網站轉送過去的訪客。
+
+   在 365 之下只執行 App 經過審閱的 `main`。所以要保護 `main`，令所有改動都經 pull request 加入；publish profile 要放在名為 `production`、只有 `main` 可以使用的 GitHub environment，不要放在 repository 層級。放在 repository 層級的話，任何 branch 的 workflow 都讀得到它，可以部署未經審閱的程式碼。
 
    任何主機都需要：
 
@@ -147,6 +153,7 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=你的-key AI_MODEL=模型名�
 
 - `pnpm start` **不會**讀取 `.env.local`（`pnpm dev` 和 `pnpm build` 會）。請在主機的環境變數或啟動指令裏設定這些變數。
 - 預設在 <http://localhost:3651>。用 `PORT` 改埠號；要讓其他電腦連入，設 `HOST=0.0.0.0`。
+- 可選：`BRAND_NAME`，你的產品或學校名稱，會加在瀏覽器分頁標題的 App 名稱後面。不設定就只顯示 App 名稱。
 - 獨立模式沒有登入：任何連得上這個網址的人都可以用你的 AI key。只放在自己的電腦，或放在你自己的登入或網絡限制之後。
 
 ### App 可以從 `getUser()` 得到甚麼
@@ -157,10 +164,10 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=你的-key AI_MODEL=模型名�
 - `name`：顯示名稱。
 - `userType`：`school` 或 `personal`（獨立模式是 `local`）。
 - `schools`：所屬學校，每間有 `id`、`name` 和 `role`（`ADMIN`、`TEACHER` 或 `STUDENT`）；個人帳戶是空陣列。
-- `locale`：介面語言，`zh-HK` 或 `en`。
+- `locale`：介面語言，`zh-HK` 或 `en`。在 365 模式是用戶在入口網站選的語言；在獨立模式是瀏覽器語言（`Accept-Language`）中第一個 App 懂的語言，沒有就是 `zh-HK`。
 - `token`：入口網站簽發的憑證，`streamChat()` 用它呼叫入口網站的 AI 閘口；獨立模式是 `null`。它只可以留在伺服器：不要把整個 `user` 傳給 client component，只傳需要的欄位（示範頁只傳 `locale`）。
 
-沒有電郵地址。獨立模式永遠回傳同一個本機用戶：`id` 是 `local`，沒有學校，語言是 `zh-HK`。
+沒有電郵地址。獨立模式永遠回傳同一個本機用戶：`id` 是 `local`，沒有學校；只有 `locale` 跟隨瀏覽器。
 
 在 365 模式，入口網站每次轉送請求都簽發一個新的身份憑證，有效 5 分鐘；App 會接受它 5 分鐘，再加最多 30 秒，讓入口網站和 App 伺服器的時鐘可以相差一點。
 
@@ -178,11 +185,17 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=你的-key AI_MODEL=模型名�
 8. **`next/image` 可以用，但不會優化圖片**（`next.config.ts` 已設定）。在入口網站之下，Next.js 的圖片優化器取不到 App 自己的圖片。
 9. **App 不可以有 service worker，** 所以沒有離線模式，沒有推送通知，也不可以用依賴 service worker 的 PWA 外掛程式。所有 App 共用入口網站的網址，一個 App 的 service worker 連入口網站自己的頁面也可以代為回應，而且 App 下架後仍然留在瀏覽器。因此，瀏覽器下載 service worker 的程式檔時，入口網站會回 403，`navigator.serviceWorker.register()` 會失敗（reject）。註冊 service worker 的程式一定要處理這個失敗（例如加上 `.catch()`），讓頁面照常運作。獨立模式不受影響。
 
+### 授權
+
+這個 template 以 MIT 授權條款發佈（見 `LICENSE`）。你可以使用、修改、發佈和出售副本，包括作商業用途；你自己寫的部分可以用其他授權條款。副本必須保留 StarlingMind 的版權聲明和授權條款全文。最簡單的做法是保留 `LICENSE` 原有的文字，再加上你自己的版權聲明。template 按原樣提供，不附帶任何保證。
+
 ---
 
 ## English
 
 A very light Next.js 16 starter for apps that live in 365, and that you can also copy away and host yourself. It contains `getUser()` (the current user), `streamChat()` (call the AI, answer as it is written), a shared shell, a demo page and `365.json` (the app's introduction). There is no database, no login code and no key in the repo.
+
+**What is 365?** 365 (<https://starling-365.azurewebsites.net>) is StarlingMind's portal of free, open source apps for schools. For now it lists only StarlingMind's own apps, so part 2 is for people who run a portal themselves or work with StarlingMind. The portal's own code is not public: this repo holds only the template for an app, and you cannot set up a portal from it. Everyone else can take the code and run their app on its own (parts 1 and 3).
 
 An app runs in one of two modes:
 
@@ -205,19 +218,21 @@ You need Node.js 24 and pnpm 10.
    cd my-app
    ```
 
-2. Install:
+2. Make it yours. In `365.json`, change these four first: `name` (the app's name, at the top of the page and in the browser tab), `tagline` (the heading of the demo page), `author`, and `repoUrl` (the address of your own repo). In standalone mode the footer link "View the source on GitHub" appears only once you have changed `repoUrl`, so your copy never links to this template. The other fields matter when you put the app into 365 (part 2).
+
+3. Install:
 
    ```bash
    pnpm install
    ```
 
-3. Copy the environment file:
+4. Copy the environment file:
 
    ```bash
    cp .env.example .env.local
    ```
 
-4. Open `.env.local` in a text editor, remove the `#` in front of these three lines and fill in your own AI service (any OpenAI-compatible service works; all three are required and there is no default service). This is the format, with made-up values:
+5. Open `.env.local` in a text editor, remove the `#` in front of these three lines and fill in your own AI service (any OpenAI-compatible service works; all three are required and there is no default service). This is the format, with made-up values:
 
    ```
    AI_BASE_URL=https://api.example.com/v1
@@ -227,20 +242,20 @@ You need Node.js 24 and pnpm 10.
 
    `AI_BASE_URL` is the service's `/v1` address; the app adds `/chat/completions` itself.
 
-5. Start it:
+6. Start it:
 
    ```bash
    pnpm dev
    ```
 
-6. Open <http://localhost:3651> in a browser. Type something and press "Send"; the AI answers as it writes. No login.
+7. Open <http://localhost:3651> in a browser. The app is in your browser's language: English or Chinese, and Chinese when it is neither. Type something and press "Send" (「傳送」 in Chinese); the AI answers as it writes. No login.
 
 If the three values are not all set, the page still opens, but "Send" only shows "Something went wrong. Please try again."; the terminal says which one is missing.
 
 What to change next:
 
 - `app/page.tsx` (with `app/DemoForm.tsx`) is the demo page. Replace it with your own app and delete the demo's tests, `app/page.test.ts`, with it. The other tests depend neither on the demo page nor on the slug in `365.json`.
-- `365.json` is the app's introduction (see the next part).
+- The other fields of `365.json` introduce the app in 365 (see the next part).
 - `lib/i18n.ts` holds every string on screen; each one needs `zh-HK` and `en`.
 - To call the AI on the server: `streamChat(user, messages)` (`lib/ai.ts`) returns a text stream; see `app/api/chat/route.ts`. Failures throw `AiError`, whose `code` is `credit_exhausted`, `rate_limited`, `ai_paused` and so on.
 - `pnpm test` runs the tests.
@@ -276,7 +291,9 @@ What to change next:
 
    A build made for 365 and started without `PORTAL_URL` refuses every request on purpose (the answer is 503: a page gets a short "This app is not set up yet" page that gives no configuration details; an API path gets JSON with the message `Misconfigured: PORTAL_URL is required for a portal build.`), instead of running as standalone: otherwise it would serve everyone as the local user. Its health check `/<slug>/api/health` then answers 503 too, so the portal's "Test connection" says the app is not set up for this portal, and a host's health check fails.
 
-4. **Deploy it to its own address.** Evoke's 365 portal runs on Azure App Service, where each app has a web app of its own; that portal accepts app addresses of the form `https://<name>.azurewebsites.net` (someone who runs their own portal sets their own list of allowed hosts). The first app, [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp), is a working example that deploys with GitHub Actions (`.github/workflows/deploy.yml`): it is a Vite app with its own small server, so its build steps differ from this template's; what carries over is testing before deploying, keeping the publish profile as a GitHub secret, and the health check afterwards. Before you delete an app's web app in Azure, delete the app in the portal (unpublishing is not enough, because super admins can still open a draft); otherwise somebody else could claim the freed address and receive the visitors the portal sends there.
+4. **Deploy it to its own address.** StarlingMind's 365 portal runs on Azure App Service, where each app has a web app of its own; that portal accepts app addresses of the form `https://<name>.azurewebsites.net` (someone who runs their own portal sets their own list of allowed hosts). The first app, [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp), is a working example that deploys with GitHub Actions (`.github/workflows/deploy.yml`): it is a Vite app with its own small server, so its build steps differ from this template's; what carries over is testing before deploying, keeping the publish profile as a GitHub secret, and the health check afterwards. Before you delete an app's web app in Azure, delete the app in the portal (unpublishing is not enough, because super admins can still open a draft); otherwise somebody else could claim the freed address and receive the visitors the portal sends there.
+
+   Only the reviewed `main` of an app runs under 365. Protect `main`, so that changes come in by pull request, and store the publish profile in a GitHub environment named `production` that only `main` may use, not at repository level. At repository level a workflow on any branch could read it and deploy code that nobody has reviewed.
 
    Any host needs:
 
@@ -323,6 +340,7 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=your-key AI_MODEL=model-name p
 
 - `pnpm start` does **not** read `.env.local` (`pnpm dev` and `pnpm build` do). Set these variables in your host's environment or in the start command.
 - It listens on <http://localhost:3651> by default. Change the port with `PORT`; set `HOST=0.0.0.0` to accept connections from other machines.
+- Optional: `BRAND_NAME`, the name of your product or school, shown after the app's name in the browser tab. Without it, only the app's name is shown.
 - Standalone mode has no login: anyone who can reach the address can use your AI key. Keep it on your own computer, or behind your own login or network restrictions.
 
 ### What an app can rely on from `getUser()`
@@ -333,10 +351,10 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=your-key AI_MODEL=model-name p
 - `name`: the display name.
 - `userType`: `school` or `personal` (`local` in standalone mode).
 - `schools`: the user's schools, each with `id`, `name` and `role` (`ADMIN`, `TEACHER` or `STUDENT`); empty for a personal account.
-- `locale`: the interface language, `zh-HK` or `en`.
+- `locale`: the interface language, `zh-HK` or `en`. In 365 mode it is the one chosen at the portal; in standalone mode it is the first of the browser's languages (`Accept-Language`) that the app knows, or `zh-HK` when it knows none.
 - `token`: the identity token the portal signed, which `streamChat()` uses to call the portal's AI gateway; `null` in standalone mode. It stays on the server: never pass `user` whole to a client component, pass only the fields it needs (the demo passes only `locale`).
 
-There is no email address. In standalone mode it always returns the same local user: `id` is `local`, no schools, language `zh-HK`.
+There is no email address. In standalone mode it always returns the same local user: `id` is `local`, no schools; only `locale` follows the browser.
 
 In 365 mode the portal signs a fresh identity token for every request it forwards, valid for 5 minutes; the app accepts it for those 5 minutes plus up to 30 seconds, so the portal's clock and the app server's may differ a little.
 
@@ -353,3 +371,7 @@ Every app shares one domain, so these rules apply. The template already follows 
 7. **API routes that change anything require `content-type: application/json`,** as `app/api/chat/route.ts` does. A cross-site HTML form cannot send that type, so this stops requests forged by other websites. It does not stop other apps on the same domain, which can call your routes as the visitor (so rule 1's `getUser()` check still applies, and only trusted apps are added).
 8. **`next/image` works but is unoptimised** (already set in `next.config.ts`). Under the portal, Next.js's image optimiser cannot fetch the app's own images.
 9. **An app cannot have a service worker,** so it has no offline mode and no push messages, and cannot use a PWA plugin that depends on one. Every app shares the portal's address, so one app's service worker could answer for the portal's own pages, and it would stay in the browser after the app is taken down. The portal therefore answers 403 when the browser downloads a service worker's script, and `navigator.serviceWorker.register()` rejects. Code that registers one must handle that (for example with `.catch()`), so that the page still works. Standalone mode is not affected.
+
+### Licence
+
+This template is released under the MIT licence (see `LICENSE`). You may use, change, publish and sell copies, also commercially, and put what you write yourself under another licence. A copy must keep StarlingMind's copyright line and the full text of the licence. The simplest way is to leave the text in `LICENSE` as it is and add your own copyright line. The template comes as it is, without any warranty.

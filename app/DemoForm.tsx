@@ -13,12 +13,12 @@ const ERRORS: Record<string, Key> = {
 }
 
 /** What went wrong, in words. Out of credit or paused, it also offers the way to run the app on one's own AI service. */
-export function ErrorNotice({ code, locale, repoUrl }: { code: string; locale: Locale; repoUrl: string }) {
+export function ErrorNotice({ code, locale, repoUrl }: { code: string; locale: Locale; repoUrl: string | null }) {
   return (
     <p role="alert" className="error">
       <strong>{t(locale, ERRORS[code] ?? 'error')}</strong>
       {code === 'ai_paused' && <span>{t(locale, 'aiPausedWhy')}</span>}
-      {(code === 'credit_exhausted' || code === 'ai_paused') && (
+      {repoUrl && (code === 'credit_exhausted' || code === 'ai_paused') && (
         <a href={repoUrl} target="_blank" rel="noopener noreferrer">
           {t(locale, 'copyApp')}<span className="sr-only">{t(locale, 'newTab')}</span>
         </a>
@@ -27,7 +27,7 @@ export function ErrorNotice({ code, locale, repoUrl }: { code: string; locale: L
   )
 }
 
-export function DemoForm({ locale, repoUrl }: { locale: Locale; repoUrl: string }) {
+export function DemoForm({ locale, repoUrl }: { locale: Locale; repoUrl: string | null }) {
   const router = useRouter()
   const [prompt, setPrompt] = useState('')
   const [answer, setAnswer] = useState('')
