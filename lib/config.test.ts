@@ -60,7 +60,7 @@ describe('getBrandName', () => {
   it('defaults to 365 and uses BRAND_NAME when set', () => {
     expect(getBrandName({})).toBe('365')
     expect(getBrandName({ BRAND_NAME: '  ' })).toBe('365')
-    expect(getBrandName({ BRAND_NAME: 'Evoke' })).toBe('Evoke')
+    expect(getBrandName({ BRAND_NAME: 'StarlingMind' })).toBe('StarlingMind')
   })
 })
 
