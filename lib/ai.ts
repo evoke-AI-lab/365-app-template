@@ -34,6 +34,7 @@ export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: stri
  *
  * `opts.maxTokens` is sent as `max_completion_tokens`, because newer OpenAI models refuse the old `max_tokens`. A model
  * that reasons before it answers counts that hidden text too, so a small limit can leave no answer at all.
+ * A service that knows only `max_tokens` may refuse this or ignore it: use that name here then.
  */
 export async function streamChat(
   user: AppUser,
