@@ -65,6 +65,15 @@ describe('streamChat', () => {
     expect(JSON.stringify(sentInit())).not.toContain('sk-must-not-be-used')
   })
 
+  it('portal mode sends maxTokens as max_completion_tokens, never as max_tokens', async () => {
+    portalMode()
+    fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
+
+    await readAll(await streamChat(portalUser, hello, { maxTokens: 50 }))
+
+    expect(sentBody()).toEqual({ messages: hello, stream: true, max_completion_tokens: 50 })
+  })
+
   it('portal mode without a token refuses before calling anything', async () => {
     portalMode()
     await expect(streamChat({ ...portalUser, token: null }, hello)).rejects.toMatchObject({ code: 'unauthenticated', status: 401 })
@@ -80,7 +89,7 @@ describe('streamChat', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3660/v1/chat/completions')
     expect(sentHeaders().get('authorization')).toBe('Bearer sk-test-key')
     expect(sentHeaders().get('content-type')).toBe('application/json')
-    expect(sentBody()).toEqual({ model: 'mock-1', messages: hello, stream: true, max_tokens: 50 })
+    expect(sentBody()).toEqual({ model: 'mock-1', messages: hello, stream: true, max_completion_tokens: 50 })
   })
 
   it('turns SSE chunks into plain text and stops at [DONE]', async () => {
