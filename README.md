@@ -70,7 +70,7 @@ App 有兩種執行方式：
 - `app/page.tsx`（和 `app/DemoForm.tsx`）是示範頁，換成你自己的 App，同時刪去示範頁的測試 `app/page.test.ts`。其他測試不依賴示範頁，也不依賴 `365.json` 裏的 slug。
 - `365.json` 的其他欄位是 App 在 365 的自我介紹（見下一節）。
 - `lib/i18n.ts` 是所有畫面文字，每個字串都要有 `zh-HK` 和 `en`。
-- 在伺服器端呼叫 AI：`streamChat(user, messages)`（`lib/ai.ts`）回傳一個文字串流，用法見 `app/api/chat/route.ts`。出錯時會拋出 `AiError`，帶有 `credit_exhausted`、`rate_limited`、`ai_paused` 等 `code`。
+- 在伺服器端呼叫 AI：`streamChat(user, messages)`（`lib/ai.ts`）回傳一個文字串流，用法見 `app/api/chat/route.ts`。出錯時會拋出 `AiError`，帶有 `credit_exhausted`、`rate_limited`、`ai_paused`、`usage_unavailable` 等 `code`。
 - `pnpm test` 執行測試。
 
 ### 二、放進 365
@@ -257,7 +257,7 @@ What to change next:
 - `app/page.tsx` (with `app/DemoForm.tsx`) is the demo page. Replace it with your own app and delete the demo's tests, `app/page.test.ts`, with it. The other tests depend neither on the demo page nor on the slug in `365.json`.
 - The other fields of `365.json` introduce the app in 365 (see the next part).
 - `lib/i18n.ts` holds every string on screen; each one needs `zh-HK` and `en`.
-- To call the AI on the server: `streamChat(user, messages)` (`lib/ai.ts`) returns a text stream; see `app/api/chat/route.ts`. Failures throw `AiError`, whose `code` is `credit_exhausted`, `rate_limited`, `ai_paused` and so on.
+- To call the AI on the server: `streamChat(user, messages)` (`lib/ai.ts`) returns a text stream; see `app/api/chat/route.ts`. Failures throw `AiError`, whose `code` is `credit_exhausted`, `rate_limited`, `ai_paused`, `usage_unavailable` and so on.
 - `pnpm test` runs the tests.
 
 ### 2. Put it into 365

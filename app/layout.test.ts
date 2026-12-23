@@ -80,6 +80,19 @@ describe('the shell', () => {
     expect(en).toContain('href="https://github.com/example-owner/example-app"')
   })
 
+  it('under the portal, shows the AI credit left as a percentage, linked to the credit page', async () => {
+    vi.stubEnv('PORTAL_URL', 'http://localhost:3650')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ used_percent: 8, resets_at: null })))
+    try {
+      for (const [locale, text] of [['zh-HK', 'AI 額度 剩 92%'], ['en', 'AI credit 92% left']] as const) {
+        const out = html(await Shell({ user: { ...user, locale }, children: child }))
+        expect(out).toContain(`<a href="http://localhost:3650/credit" class="bar-credit">${text}</a>`)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('standalone, shows no source link while 365.json still has the address of the template', async () => {
     vi.stubEnv('PORTAL_URL', '')
     manifest.repoUrl = TEMPLATE_REPO_URL

@@ -8,6 +8,8 @@ const ERRORS: Record<string, Key> = {
   credit_exhausted: 'creditExhausted',
   ai_paused: 'aiPaused',
   rate_limited: 'rateLimited',
+  usage_unavailable: 'usageUnavailable',
+  account_inactive: 'accountInactive',
   unauthenticated: 'reload',
   invalid_request: 'invalidPrompt',
 }

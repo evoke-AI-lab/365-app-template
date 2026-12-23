@@ -121,6 +121,8 @@ describe('streamChat', () => {
     [413, 'request_too_large'],
     [500, 'upstream_error'],
     [502, 'upstream_error'],
+    [503, 'usage_unavailable'],
+    [403, 'account_inactive'],
   ])('maps %i to %s', async (status, code) => {
     portalMode()
     fetchMock.mockResolvedValue(Response.json({ error: { code: status === 500 ? 'internal_error' : code, message: 'x' } }, { status }))
@@ -218,12 +220,33 @@ describe('parseSse', () => {
 })
 
 describe('getBalance', () => {
-  it('returns the balance from the portal, asked with the identity token', async () => {
+  it('returns the percentage left, from the percentage used that the portal tells the identity token', async () => {
     portalMode()
-    fetchMock.mockResolvedValue(Response.json({ granted_micro_usd: 5_000_000, spent_micro_usd: 10_000, remaining_micro_usd: 4_990_000, currency: 'USD' }))
-    expect(await getBalance(portalUser)).toEqual({ remainingMicroUsd: 4_990_000, grantedMicroUsd: 5_000_000 })
+    fetchMock.mockResolvedValue(Response.json({ used_percent: 8, resets_at: null }))
+    expect(await getBalance(portalUser)).toEqual({ leftPercent: 92 })
     expect(fetchMock.mock.calls[0][0]).toBe(`${PORTAL}/api/ai/v1/balance`)
     expect(sentHeaders().get('authorization')).toBe('Bearer identity-token')
+  })
+
+  it('takes a whole number from 0 to 100 and nothing else', async () => {
+    portalMode()
+    for (const [used_percent, left] of [[0, 100], [100, 0]]) {
+      fetchMock.mockResolvedValueOnce(Response.json({ used_percent, resets_at: '2027-01-01T00:00:00Z' }))
+      expect(await getBalance(portalUser), String(used_percent)).toEqual({ leftPercent: left })
+    }
+    const bad = [
+      { granted_micro_usd: 5_000_000, spent_micro_usd: 10_000, remaining_micro_usd: 4_990_000, currency: 'USD' }, // the old answer
+      { used_percent: '8' },
+      { used_percent: 101 },
+      { used_percent: -1 },
+      { used_percent: 8.5 },
+      { used_percent: null },
+      null,
+    ]
+    for (const body of bad) {
+      fetchMock.mockResolvedValueOnce(Response.json(body))
+      expect(await getBalance(portalUser), JSON.stringify(body)).toBeNull()
+    }
   })
 
   it('getBalance returns null in standalone and when the portal is unreachable', async () => {
@@ -237,8 +260,6 @@ describe('getBalance', () => {
     fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 'unauthenticated' } }, { status: 401 }))
     expect(await getBalance(portalUser)).toBeNull()
     fetchMock.mockResolvedValueOnce(new Response('not json'))
-    expect(await getBalance(portalUser)).toBeNull()
-    fetchMock.mockResolvedValueOnce(Response.json({ remaining_micro_usd: '4990000', granted_micro_usd: 5_000_000 }))
     expect(await getBalance(portalUser)).toBeNull()
   })
 })
