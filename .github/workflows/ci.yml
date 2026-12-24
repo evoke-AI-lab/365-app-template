@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
   push:
+    branches-ignore: [main] # a push to main runs this through the deploy workflow
+  workflow_call:
 
 permissions:
   contents: read
@@ -40,3 +42,31 @@ jobs:
           found="$(jq -r .basePath .next/routes-manifest.json)"
           echo "base path: expected \"$expected\", found \"$found\""
           test "$found" = "$expected"
+      - name: Package the portal build as the deploy workflow does
+        run: node scripts/package-azure.mjs
+      # App Service mounts the zip read-only with nothing around it. A package that cannot start like that stops here, long
+      # before a deploy.
+      - name: The package starts, is healthy and refuses a request without a token
+        env:
+          PORTAL_URL: https://example.invalid
+        run: |
+          slug="$(jq -r .slug 365.json)"
+          dir="$(mktemp -d)"
+          log="$RUNNER_TEMP/server.log"
+          stop() {
+            cat "$log"
+            echo "::error::$1"
+            exit 1
+          }
+          unzip -q .deploy/app.zip -d "$dir"
+          chmod -R a-w "$dir"
+          cd "$dir"
+          PORT=8080 HOSTNAME=127.0.0.1 node server.js > "$log" 2>&1 &
+          trap "kill $!" EXIT
+          health="$(curl -sS --retry 30 --retry-delay 1 --retry-connrefused --max-time 10 "http://127.0.0.1:8080/$slug/api/health")" ||
+            stop "The package did not start"
+          echo "health: $health"
+          [ "$health" = "{\"ok\":true,\"slug\":\"$slug\"}" ] || stop "The package is not healthy"
+          status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080/$slug")"
+          echo "a page without a token: status $status, expected 401"
+          [ "$status" = 401 ] || stop "The package answered a request without a token"

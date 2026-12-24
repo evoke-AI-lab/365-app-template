@@ -104,9 +104,14 @@ App 有兩種執行方式：
 
    為 365 建置的程式，如果啟動時沒有 `PORTAL_URL`，會故意拒絕所有請求（回應是 503：頁面顯示一頁簡短的「這個 App 尚未完成設定」，不提設定細節；API 路徑回 JSON，訊息為 `Misconfigured: PORTAL_URL is required for a portal build.`），不會當作獨立模式執行，否則所有人都會被當成那個本機用戶。健康檢查 `/<slug>/api/health` 這時也回 503，所以入口網站的「測試連線」會說 App 未為這個入口網站設定好，主機的健康檢查也不會通過。
 
-4. **部署到它自己的網址。** StarlingMind 的 365 入口網站在 Azure App Service 上運行，每個 App 在那裏有自己的 web app；這個入口網站接受 `https://<name>.azurewebsites.net` 形式的 App 網址（自己營運入口網站的人，要自己設定允許的名單）。第一個 App [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp) 是可以參考的實例，用 GitHub Actions 部署（`.github/workflows/deploy.yml`）：它是有自己小型伺服器的 Vite App，所以建置步驟和這個 template 不同；同樣適用的是部署前先測試、把 publish profile 存為 GitHub secret，以及部署後做健康檢查。在 Azure 刪除 App 的 web app 之前，要先在入口網站刪除這個 App（只按「下架」不足夠，因為超級管理員仍然可以打開草稿），否則其他人可能取得空出來的網址，收到入口網站轉送過去的訪客。
+4. **部署到它自己的網址。** StarlingMind 的 365 入口網站在 Azure App Service 上運行，每個 App 在那裏有自己的 web app；這個入口網站接受 `https://<name>.azurewebsites.net` 形式的 App 網址（自己營運入口網站的人，要自己設定允許的名單）。這個 template 用 GitHub Actions 部署到那裏（`.github/workflows/deploy.yml`）：每次 push 到 `main`，先測試，再為入口網站建置、打包（`scripts/package-azure.mjs`）、送到 web app，然後等健康檢查通過，並確認沒有憑證的請求會被拒絕。未設定 repository 變數 `AZURE_WEBAPP_NAME` 之前，它不會部署任何東西，所以託管在其他地方的 App 只會被測試。在 Azure 刪除 App 的 web app 之前，要先在入口網站刪除這個 App（只按「下架」不足夠，因為超級管理員仍然可以打開草稿），否則其他人可能取得空出來的網址，收到入口網站轉送過去的訪客。
 
    在 365 之下只執行 App 經過審閱的 `main`。所以要保護 `main`，令所有改動都經 pull request 加入；publish profile 要放在名為 `production`、只有 `main` 可以使用的 GitHub environment，不要放在 repository 層級。放在 repository 層級的話，任何 branch 的 workflow 都讀得到它，可以部署未經審閱的程式碼。
+
+   用 Azure App Service 的話，要設定：
+
+   - GitHub 上：repository 變數 `AZURE_WEBAPP_NAME`（web app 的名稱）和 `PORTAL_URL`（入口網站的網址，`https://` 加主機名稱，後面不加任何東西）；environment `production` 的 secret `AZURE_WEBAPP_PUBLISH_PROFILE`（web app 的 publish profile 全文）。
+   - web app 上：Node 24；啟動指令 `HOSTNAME=0.0.0.0 node server.js`；應用程式設定 `PORTAL_URL`（同一個值）、`WEBSITE_RUN_FROM_PACKAGE` = `1`、`SCM_DO_BUILD_DURING_DEPLOYMENT` = `false`；開啟「SCM Basic Auth Publishing Credentials」，否則 publish profile 會被拒絕；健康檢查路徑 `/<slug>/api/health`。
 
    任何主機都需要：
 
@@ -291,9 +296,14 @@ What to change next:
 
    A build made for 365 and started without `PORTAL_URL` refuses every request on purpose (the answer is 503: a page gets a short "This app is not set up yet" page that gives no configuration details; an API path gets JSON with the message `Misconfigured: PORTAL_URL is required for a portal build.`), instead of running as standalone: otherwise it would serve everyone as the local user. Its health check `/<slug>/api/health` then answers 503 too, so the portal's "Test connection" says the app is not set up for this portal, and a host's health check fails.
 
-4. **Deploy it to its own address.** StarlingMind's 365 portal runs on Azure App Service, where each app has a web app of its own; that portal accepts app addresses of the form `https://<name>.azurewebsites.net` (someone who runs their own portal sets their own list of allowed hosts). The first app, [HK Career Quest](https://github.com/evoke-AI-lab/hk-career-quest-webapp), is a working example that deploys with GitHub Actions (`.github/workflows/deploy.yml`): it is a Vite app with its own small server, so its build steps differ from this template's; what carries over is testing before deploying, keeping the publish profile as a GitHub secret, and the health check afterwards. Before you delete an app's web app in Azure, delete the app in the portal (unpublishing is not enough, because super admins can still open a draft); otherwise somebody else could claim the freed address and receive the visitors the portal sends there.
+4. **Deploy it to its own address.** StarlingMind's 365 portal runs on Azure App Service, where each app has a web app of its own; that portal accepts app addresses of the form `https://<name>.azurewebsites.net` (someone who runs their own portal sets their own list of allowed hosts). This template deploys there with GitHub Actions (`.github/workflows/deploy.yml`): each push to `main` is tested, built for the portal, packaged (`scripts/package-azure.mjs`) and sent to the web app; the run then waits for the health check and checks that a request without a token is refused. It deploys nothing until the repository variable `AZURE_WEBAPP_NAME` is set, so an app that is hosted somewhere else is only tested. Before you delete an app's web app in Azure, delete the app in the portal (unpublishing is not enough, because super admins can still open a draft); otherwise somebody else could claim the freed address and receive the visitors the portal sends there.
 
    Only the reviewed `main` of an app runs under 365. Protect `main`, so that changes come in by pull request, and store the publish profile in a GitHub environment named `production` that only `main` may use, not at repository level. At repository level a workflow on any branch could read it and deploy code that nobody has reviewed.
+
+   For Azure App Service, set:
+
+   - On GitHub: the repository variables `AZURE_WEBAPP_NAME` (the web app's name) and `PORTAL_URL` (the portal's address: `https://` and the host name, with nothing after it); the secret `AZURE_WEBAPP_PUBLISH_PROFILE` in the environment `production` (the whole text of the web app's publish profile).
+   - On the web app: Node 24; the startup command `HOSTNAME=0.0.0.0 node server.js`; the app settings `PORTAL_URL` (the same value), `WEBSITE_RUN_FROM_PACKAGE` = `1` and `SCM_DO_BUILD_DURING_DEPLOYMENT` = `false`; "SCM Basic Auth Publishing Credentials" switched on, or the publish profile is refused; the health check path `/<slug>/api/health`.
 
    Any host needs:
 

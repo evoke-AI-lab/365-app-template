@@ -1,0 +1,101 @@
+name: Deploy
+
+# main -> CI -> build for the portal -> package -> Azure App Service -> wait for the health check -> check the gate.
+# Only main is ever deployed: what runs under the portal is reviewed code. The README, "Put it into 365", has the settings.
+# Needs the repository variables AZURE_WEBAPP_NAME and PORTAL_URL, and the secret AZURE_WEBAPP_PUBLISH_PROFILE in the
+# environment `production`, which only main may use; never at repository level, where a run on any branch could read it.
+# No value is written here. A repository without the variable AZURE_WEBAPP_NAME deploys nothing: the template itself, and
+# an app that is hosted somewhere else, are only tested.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer one waits. Each branch has a queue of its own, because only one run can wait in each: a run
+# started by hand on another branch, which is only tested, would otherwise take the place of a waiting deploy of main.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    # A run started by hand on another branch is only tested, and so is a repository with no web app.
+    if: github.ref == 'refs/heads/main' && vars.AZURE_WEBAPP_NAME != ''
+    # Where the publish profile is. GitHub gives it to a run on main only. The line above could not see to that: a branch
+    # can change this file, and its run uses the branch's own copy.
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
+      PORTAL_URL: ${{ vars.PORTAL_URL }}
+    steps:
+      - name: Check that the deploy settings are there
+        env:
+          # Only whether it is set. The value goes to the one step that needs it.
+          HAS_PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE != '' }}
+        run: |
+          missing=""
+          [ "$HAS_PUBLISH_PROFILE" = true ] || missing="$missing secret AZURE_WEBAPP_PUBLISH_PROFILE in the environment 'production',"
+          [ -n "$PORTAL_URL" ] || missing="$missing variable PORTAL_URL in the repository,"
+          if [ -n "$missing" ]; then
+            echo "::error::Not set in the settings on GitHub:${missing%,}. Nothing was changed"
+            exit 1
+          fi
+          if ! [[ "$PORTAL_URL" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+            echo "::error::The variable PORTAL_URL must be https:// and a host name, with nothing after it. Nothing was changed"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # No `cache: pnpm`, unlike in ci.yml: other runs write to that cache, and this job holds the publish profile.
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Build for the portal
+        run: pnpm build
+      - name: Package .deploy/app.zip
+        run: node scripts/package-azure.mjs
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: .deploy/app.zip
+      - name: Wait for the health check, then check the gate
+        run: |
+          slug="$(jq -r .slug 365.json)"
+          health="$APP_URL/$slug/api/health"
+          expected="{\"ok\":true,\"slug\":\"$slug\"}"
+          ok=""
+          for attempt in $(seq 1 30); do
+            body="$(curl -sS --max-time 10 "$health" || true)"
+            if [ "$body" = "$expected" ]; then ok=1; break; fi
+            echo "Attempt $attempt: not healthy yet (${body:-no answer})"
+            sleep 10
+          done
+          [ -n "$ok" ] || { echo "::error::$health did not answer $expected within five minutes. App Service's log stream has the reason"; exit 1; }
+          echo "Healthy: $health"
+
+          # Without a token the app must refuse the page (401) and point back to this portal: that shows it runs in
+          # portal mode with the PORTAL_URL this repository expects.
+          page="$(mktemp)"
+          status="$(curl -sS --max-time 10 -o "$page" -w '%{http_code}' "$APP_URL/$slug")"
+          [ "$status" = "401" ] || { echo "::error::$APP_URL/$slug answered $status without a token, expected 401"; exit 1; }
+          grep -qF "href=\"$PORTAL_URL/$slug\"" "$page" || { echo "::error::The web app's setting PORTAL_URL does not match the repository variable PORTAL_URL"; exit 1; }
+          echo "Gate OK: a request without a token is refused"
