@@ -113,6 +113,14 @@ App 有兩種執行方式：
    - GitHub 上：repository 變數 `AZURE_WEBAPP_NAME`（web app 的名稱）和 `PORTAL_URL`（入口網站的網址，`https://` 加主機名稱，後面不加任何東西）；environment `production` 的 secret `AZURE_WEBAPP_PUBLISH_PROFILE`（web app 的 publish profile 全文）。
    - web app 上：Node 24；啟動指令 `HOSTNAME=0.0.0.0 node server.js`；應用程式設定 `PORTAL_URL`（同一個值）、`WEBSITE_RUN_FROM_PACKAGE` = `1`、`SCM_DO_BUILD_DURING_DEPLOYMENT` = `false`；開啟「SCM Basic Auth Publishing Credentials」，否則 publish profile 會被拒絕；健康檢查路徑 `/<slug>/api/health`。
 
+   以上各項可以用一個指令做好。先用 `az login` 和 `gh auth login` 登入，然後在 App 的資料夾執行：
+
+   ```bash
+   pnpm setup:deploy --app <web app 名稱> --group <resource group> --plan <App Service plan> --portal https://365.example.com
+   ```
+
+   這樣只會讀取，然後列出有甚麼要改；加上 `--apply` 才會真的改。已經正確的設定不會再動，所以隨時可以再執行。它會建立 web app（未有的話），做好上面的設定，另外令它只接受 HTTPS、不接受 FTP。在 GitHub 上，它會設定兩個變數，建立只有 `main` 可以使用的 environment `production`，把 publish profile 存成它的 secret，並為 `main` 加上保護規則（已有保護就不動）。publish profile 等於 web app 的密碼：它由 `az` 直接交給 `gh`，不會顯示在畫面，也不會寫進任何檔案。健康檢查路徑和 Always On 要等 App 有回應才設定，所以第一次部署後請再執行一次。`--only azure` 或 `--only github` 只做其中一邊，讓兩個人可以各做各的；GitHub 那一邊要讀取 publish profile，所以也要登入 `az`。建立 environment 和保護 `main` 可能要由 repo 的管理員做。
+
    任何主機都需要：
 
    - Node.js 24。
@@ -304,6 +312,14 @@ What to change next:
 
    - On GitHub: the repository variables `AZURE_WEBAPP_NAME` (the web app's name) and `PORTAL_URL` (the portal's address: `https://` and the host name, with nothing after it); the secret `AZURE_WEBAPP_PUBLISH_PROFILE` in the environment `production` (the whole text of the web app's publish profile).
    - On the web app: Node 24; the startup command `HOSTNAME=0.0.0.0 node server.js`; the app settings `PORTAL_URL` (the same value), `WEBSITE_RUN_FROM_PACKAGE` = `1` and `SCM_DO_BUILD_DURING_DEPLOYMENT` = `false`; "SCM Basic Auth Publishing Credentials" switched on, or the publish profile is refused; the health check path `/<slug>/api/health`.
+
+   One command sets all of this up. Sign in with `az login` and `gh auth login`, then in the app's folder:
+
+   ```bash
+   pnpm setup:deploy --app <web app name> --group <resource group> --plan <App Service plan> --portal https://365.example.com
+   ```
+
+   As it stands it only reads, and lists what it would change; add `--apply` to make the changes. What is right already is left alone, so it can be run again at any time. It creates the web app if there is none, gives it the settings above, and makes it accept HTTPS only and no FTP. On GitHub it sets the two variables, creates the environment `production` that only `main` may use, stores the publish profile as its secret, and adds a rule that protects `main`, unless it is protected already. The publish profile is a password for the web app: it goes from `az` straight to `gh`, and is never shown or written to a file. The health check path and Always On are set only once the app answers, so run the command once more after the first deployment. `--only azure` or `--only github` does one half, so that two people can each do theirs; the GitHub half reads the publish profile, and so needs `az` too. Creating the environment and protecting `main` may take an admin of the repository.
 
    Any host needs:
 
