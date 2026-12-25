@@ -11,7 +11,8 @@
     "dev": "next dev -p 3651",
     "build": "next build",
     "start": "node scripts/start.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "setup:deploy": "node scripts/setup-deploy.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
