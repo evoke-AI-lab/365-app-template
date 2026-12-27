@@ -9,6 +9,12 @@ const usage = 'pnpm classroom <lab|game|studio|tool> ../new-app [--slug garden-l
 const reserved = new Set(['api','apps','admin','credit','login','logout','media','static','auth','health','settings','en'])
 const read = file => readFileSync(file,'utf8')
 const serialise = value => JSON.stringify(value, null, 2) + '\n'
+/** `text` with other words in the place of `anchor`. When the template has changed and the anchor is gone, nothing is made. */
+function swap(text, anchor, words) {
+  const found = typeof anchor === 'string' ? text.includes(anchor) : anchor.test(text)
+  if (!found) throw Error('The template no longer has '+anchor+'. Update scripts/classroom.mjs to match it.')
+  return text.replace(anchor, () => words)
+}
 
 // Deliberately do not copy the template root, even if it looks like a fresh clone.
 const share = [
@@ -78,9 +84,7 @@ async function create({type,slug,day,target}) {
   }))
   // An extracted example may sit inside another pnpm or npm workspace. Never trace or copy its parent.
   const standalone = "output: 'standalone',"
-  const next = entries.get('next.config.ts')
-  if(!next.includes(standalone)) throw Error('Review the output layout before building a classroom.')
-  entries.set('next.config.ts',next.replace(standalone,
+  entries.set('next.config.ts',swap(entries.get('next.config.ts'),standalone,
     standalone+"\n  outputFileTracingRoot: process.cwd(),\n  turbopack: { root: process.cwd() },"))
   const pkg = JSON.parse(read(join(root,'package.json')))
   pkg.name='dd365-'+slug
@@ -91,18 +95,18 @@ async function create({type,slug,day,target}) {
     lesson:prepare, build:prepare+' && next build', test:prepare+' && vitest run',
   })
   entries.set('package.json',serialise(pkg))
-  const globalText=entries.get('lib/i18n.ts')
   const zh='const zhHK = {', en='const en: Record<Key, string> = {'
-  if(!globalText.includes(zh)||!globalText.includes(en)) throw Error('Update the language adapter to match lib/i18n.ts.')
-  entries.set('lib/i18n.ts',globalText
-    .replace(zh,zh+"\n  loading: '正在準備課堂材料…', loadFailed: '未能載入課堂材料，請檢查連線。', retry: '重新載入', needsJs: '請啟用 JavaScript 再試。',")
-    .replace(en,en+"\n  loading: 'Preparing the activity…', loadFailed: 'Check the connection and try again.', retry: 'Reload', needsJs: 'Enable JavaScript and try again.',")
+  const chinese=swap(entries.get('lib/i18n.ts'),zh,zh+"\n  loading: '正在準備課堂材料…', loadFailed: '未能載入課堂材料，請檢查連線。', retry: '重新載入', needsJs: '請啟用 JavaScript 再試。',")
+  entries.set('lib/i18n.ts',swap(chinese,en,en+"\n  loading: 'Preparing the activity…', loadFailed: 'Check the connection and try again.', retry: 'Reload', needsJs: 'Enable JavaScript and try again.',")
     +'\n'+read(join(kit,'desk.ts.in'))+'\n'+read(join(kit,'activity.ts.in')).replace('/*PROFILE*/',()=>serialise(profile).trim()))
   entries.set('app/globals.css',read(join(root,'app/globals.css'))+'\n'+read(join(kit,'surface.css')))
-  const rules=read(join(root,'AGENTS.md')).replace(/## Make an app from it\n\n1\.[\s\S]*?(?=\n\| Where \|)/,
+  const rules=swap(read(join(root,'AGENTS.md')),/## Make an app from it\n[\s\S]*?(?=\n\| Where \|)/,
     '## Classroom app\n\nThe demo was replaced by a local activity. Keep the portal shell, sign-in and shared rules.\n')
-  entries.set('AGENTS.md',rules.replace('## Commands',
-    'The classroom app uses lesson/activity.mjs and lesson/profile.mjs. See README.md for its handoff and classroom tests.\n\n## Commands'))
+  const lesson=swap(rules,'## Commands',
+    'The classroom app uses lesson/activity.mjs and lesson/profile.mjs. See README.md for its handoff and classroom tests.\n'
+    +'It asks no AI. To add a question to the AI, follow "AI" below, and set `usesAi` in 365.json to `true`.\n\n## Commands')
+  entries.set('AGENTS.md',swap(lesson,'| `pnpm test` |',
+    '| `pnpm lesson` | Build `lesson/` into `public/work/`. The other commands do it by themselves |\n| `pnpm test` |'))
   add(join(kit,'profiles',type+'-view.mjs'),'lesson/profile.mjs')
   add(join(kit,'profiles',type+'.test.ts.in'),'app/profile.test.ts')
   add(join(kit,'icons',type+'.svg'),'lesson/resources/app-icon.svg')

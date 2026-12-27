@@ -22,7 +22,6 @@ describe('classroom contract',()=>{
     expect(open.props.lesson).toBe('main')
     expect(JSON.stringify(open.props)).not.toContain('test-only')
     expect(selectView('unknown').key).toBe('main')
-    expect(manifest.usesAi).toBe(false)
     expect(slot.key).toBe(manifest.slug)
     expect(slot.slug).toBe(manifest.slug)
     expect(slot.day === null || (/^\d{3}$/.test(slot.day) && Number(slot.day)>0 && Number(slot.day)<=365)).toBe(true)
