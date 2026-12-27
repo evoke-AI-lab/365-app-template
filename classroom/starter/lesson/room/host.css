@@ -1,0 +1,38 @@
+/* A single bar occupies the original header slot. Do not move a canvas, change the subject's layout
+   hierarchy, or show the original and common navigation together by default. */
+body [data-dd365-work] header[data-dd365-v2] > dd365-bar {
+  display: block !important;
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  flex: 1 0 auto;
+}
+body [data-dd365-work] header[data-dd365-v2]:not([data-dd365-original]) > :not(dd365-bar) {
+  display: none !important;
+}
+body [data-dd365-work] header[data-dd365-v2]:not([data-dd365-original]) {
+  box-sizing: border-box !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  flex-wrap: nowrap !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+body [data-dd365-work] header[data-dd365-original] {
+  display: block !important;
+  height: auto !important;
+  max-height: none !important;
+}
+body:has(> dd365-desk[open]) {
+  overflow: hidden !important;
+}
+dd365-desk {
+  position: static;
+  display: contents;
+}

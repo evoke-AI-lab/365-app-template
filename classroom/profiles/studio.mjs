@@ -1,0 +1,32 @@
+import {pair,words,task} from './author.mjs'
+export const profile={
+ title:pair('風裏的種子','Seed in the Wind'),subject:pair('藝術 · 動作與敘事','Art · Motion and story'),
+ subjectKey:'cross',accent:'#6045a1',team:2,
+ description:pair('安排種子飛行的三格分鏡，改變一個停頓，讓同學從動作猜測故事。','Arrange three keyframes. Change a pause and invite a partner to read the motion.'),
+ limit:pair('這是分鏡創作，飛行路徑由你設計。按播放才會開始。交換角色時先不要說出故事。','This is a storyboard. You direct the movement. Play it before explaining the story.'),
+ words:words({
+  frames:['分鏡','Frame'],lift:['升高','Raise'],drop:['降低','Lower'],pause:['中途停頓','Middle pause'],play:['播放演出','Play'],stop:['回到分鏡','Back to frames'],
+  high:['高','High'],medium:['中','Middle'],low:['低','Low'],none:['不停頓','None'],half:['半秒','0.5 s'],long:['一秒','1 s'],picture:['種子的三格分鏡','Three seed frames'],
+  changed:['已移動種子','Seed moved'],selected:['正在編輯','Editing'],
+ }),
+ tasks:[
+  task('S1',['猶豫','Hesitation'],
+    [['怎樣令種子看來在猶豫？','How can you make a seed look hesitant?'],
+     ['調整第二格的高度。播放一次，再加上停頓演給同伴看。','Set the middle height. Play it, then add a pause and replay for a partner.'],
+     ['哪一刻令你的同伴改變了對故事的理解？','When did your partner change their interpretation?']],
+    [['先看一次沒有停頓的演出。','Watch once without a pause.'],
+     ['固定三個位置，只改變中途停頓。','Keep the three positions. Change only the pause.'],
+     ['請觀眾指出動作線索，容許不同解讀。','Invite the audience to cite a movement. Allow different readings.']],
+    ['能指出一個動作變化，並用它解釋自己的感受。','Connect a visible change in movement with an interpretation.'],
+    [['給觀眾看兩個版本。','Show the audience two versions.'],['先畫分鏡，讓同伴猜，再揭示停頓。','Plan the scene. Invite a guess before revealing the pause.'],['交換導演和觀眾角色，按口頭回饋再剪一次。','Switch director and audience roles. Revise after feedback.'],['如果高度沒有改變，還有甚麼不同？','What changed besides height?'],['指出你作出判斷的那一格。','Point to the frame that shaped your judgement.']]),
+  task('S2',['意外','Surprise'],
+    [['怎樣讓最後一格出人意表？','How can the last frame surprise the audience?'],
+     ['先安排前兩格。讓同伴猜結局，再改變第三格的高度。','Set the first two frames. Ask for a prediction before changing the last height.'],
+     ['哪個結局最出人意表？請用前一格解釋。','Which ending surprised you? Explain using the preceding frame.']],
+    [['用紙遮住結局，收集兩個預測。','Cover the end and invite two predictions.'],
+     ['保持相同節奏，輪流把第三格調高和調低。','Keep the timing. Try higher and lower endings.'],
+     ['請同伴找出預測和演出分歧的一刻。','Identify when the story diverged from the prediction.']],
+    ['以先後兩格的高度變化解釋一種敘事效果。','Explain a storytelling effect with two consecutive heights.'],
+    [['演出兩個結局。','Play two endings.'],['做兩個版本，請觀眾指認唯一改動。','Show two versions and name the single change.'],['各組按劇情選結局，再改成相反的效果。','Choose an ending to fit a story, then reverse its effect.'],['改動第一格會否改變你的預測？','Would the first height change your prediction?'],['請同伴為演出寫一句旁白。','Invite one line of narration.']]),
+ ],
+}

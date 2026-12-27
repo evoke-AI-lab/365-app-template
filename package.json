@@ -12,11 +12,13 @@
     "build": "next build",
     "start": "node scripts/start.mjs",
     "test": "vitest run",
-    "setup:deploy": "node scripts/setup-deploy.mjs"
+    "setup:deploy": "node scripts/setup-deploy.mjs",
+    "classroom": "node scripts/classroom.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "sharp"
+      "sharp",
+      "esbuild"
     ]
   },
   "dependencies": {
@@ -33,6 +35,9 @@
     "@types/react-dom": "19.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "@next/env": "16.5.3",
+    "esbuild": "0.28.2",
+    "qrcode-generator": "2.0.4"
   }
 }

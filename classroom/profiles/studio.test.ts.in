@@ -1,0 +1,42 @@
+import {expect,it} from 'vitest'
+it('changes a pause without altering the three positions',async()=>{
+ const file='../lesson/profile.mjs'
+ const {initial,change,valid,timeline}=await import(file)
+ const s=initial(0),base=timeline(s)
+ expect(base.total).toBe(3)
+ change(s,'delay-2')
+ const edited=timeline(s)
+ expect(edited.total).toBe(4)
+ expect(edited.points).toEqual(base.points)
+ expect(edited.values[1]).toEqual(edited.values[2])
+ expect(edited.times[2]-edited.times[1]).toBe(.25)
+ expect(valid({...s,delay:30})).toBe(false)
+ expect(valid({...s,frames:[1,2]})).toBe(false)
+})
+
+it('returns to the storyboard after the SVG end event and after a manual stop',async()=>{
+ const file='../lesson/profile.mjs'
+ const {preview}=await import(file)
+ class Shape extends EventTarget {
+   attrs=new Map<string,string>()
+   textContent=''
+   getAttribute(k:string){return this.attrs.get(k)}
+   setAttribute(k:string,v:string){this.attrs.set(k,v)}
+   removeAttribute(k:string){this.attrs.delete(k)}
+   querySelector(){return motion}
+   beginElement(){}
+   endElement(){this.dispatchEvent(new Event('endEvent'))}
+ }
+ const motion=new Shape(), frames=new Shape(),flight=new Shape(),button=new Shape()
+ const root={querySelector:(s:string)=>s==='[data-flight]'?flight:frames}
+ const play=()=>preview(root,button,{label:(s:string)=>s})
+ play()
+ expect(button.getAttribute('aria-pressed')).toBe('true')
+ motion.endElement()
+ expect(button.getAttribute('aria-pressed')).toBe('false')
+ expect(frames.getAttribute('visibility')).toBeUndefined()
+ expect(flight.getAttribute('visibility')).toBe('hidden')
+ play()
+ play()
+ expect(button.getAttribute('aria-pressed')).toBe('false')
+})

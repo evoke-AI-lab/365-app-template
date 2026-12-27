@@ -1,0 +1,83 @@
+import { afterAll, describe, expect, it } from 'vitest'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+const dir = mkdtempSync(join(tmpdir(), '365-classroom-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+const run = (...args: string[]) => spawnSync(process.execPath, ['scripts/classroom.mjs', ...args], { encoding: 'utf8' })
+const read = (d: string, file: string) => readFileSync(join(d, file), 'utf8')
+const json = (d: string, file: string) => JSON.parse(read(d,file))
+
+describe('optional classroom starter', () => {
+  for (const type of ['lab','game','studio','tool']) {
+    it('makes an independent ' + type + ' with a guarded page, two tasks and no AI requirement', () => {
+      const out = join(dir, 'school-' + type)
+      const result = run(type, out, '--day', '032')
+      expect(result.status, result.stderr).toBe(0)
+      const app = json(out,'365.json')
+      expect(app.slug).toBe('school-' + type)
+      expect(app.usesAi).toBe(false)
+      expect(app.name['zh-HK']).toBeTruthy()
+      expect(app.name.en).toBeTruthy()
+      expect(json(out,'lesson/release.json')).toMatchObject({key:app.slug,day:'032',type})
+      expect(read(out,'app/page.tsx')).toContain('await getUser()')
+      expect(read(out,'app/page.tsx')).toContain('if (!user) return <Notice')
+      expect(read(out,'lib/i18n.ts')).toContain('dd365Lessons')
+      expect(read(out,'lib/i18n.ts')).toContain('aiOff')
+      expect(read(out,'next.config.ts')).toContain('outputFileTracingRoot: process.cwd()')
+      expect(read(out,'lesson/room/frame.mjs')).toContain('beforeunload')
+      expect(read(out,'lesson/room/records.mjs')).toContain('teacherNotes')
+      expect(read(out,'lesson/room/board.mjs')).toContain('boardSession')
+      expect(read(out,'lesson/activity.mjs')).toContain('dd365:add-evidence')
+      expect(json(out,'package.json').scripts['setup:deploy']).toBeTruthy()
+      expect(read(out,'pnpm-lock.yaml')).toEqual(read('.','pnpm-lock.yaml'))
+      for (const name of ['.git','.env.local','.next','node_modules','app/api/chat','app/DemoForm.tsx','classroom','scripts/classroom.mjs']) {
+        expect(existsSync(join(out,name))).toBe(false)
+      }
+    })
+  }
+  it('can start without choosing a day and never uses the publication day as a file identifier', () => {
+    const dest=join(dir,'a-local-copy')
+    expect(run('lab',dest,'--slug','garden-lab').status).toBe(0)
+    expect(json(dest,'lesson/release.json')).toMatchObject({day:null,key:'garden-lab'})
+    expect(json(dest,'365.json').slug).toBe('garden-lab')
+  })
+  it('refuses existing folders, unsafe names and unknown arguments before writing', () => {
+    const target=join(dir,'taken')
+    mkdirSync(target)
+    writeFileSync(join(target,'README.md'),'keep my work')
+    expect(run('lab',target).status).not.toBe(0)
+    expect(read(target,'README.md')).toBe('keep my work')
+    expect(existsSync(join(target,'365.json'))).toBe(false)
+    const missing=join(dir,'absent')
+    for (const args of [['x',missing],['lab',missing,'--slug','../out'],['tool',missing,'--day','366'],
+      ['game',missing,'--day','000'],['lab',missing,'--publish'],['studio',missing,'--slug','x:y']]) {
+      expect(run(...args).status).not.toBe(0)
+      expect(existsSync(missing)).toBe(false)
+    }
+  })
+})
+
+describe('classroom defaults', () => {
+  it('keeps a single toolbar, readable selected tabs and a usable filename before a day is assigned', () => {
+    const target = join(dir, 'fresh-lab')
+    expect(run('lab', target).status).toBe(0)
+    const frame = read(target, 'lesson/room/frame.mjs')
+    expect(frame).not.toContain("row('native'")
+    expect(frame).toContain('lesson.slug')
+    expect(read(target, 'lesson/activity.css')).toMatch(/\.tasks button:not\(\[aria-pressed=true\]\)/)
+  })
+  it('carries forward the template rules and shared AI controls when available, without a demo chat route', () => {
+    const target = join(dir, 'classroom-rules')
+    expect(run('game', target).status).toBe(0)
+    for (const name of ['rules.test.ts', '.cursor/rules/365-app.mdc', 'lib/ai-route.ts', 'lib/ai-route.test.ts',
+      'lib/use-answer.ts', 'lib/use-answer.test.ts', 'components/AiNotice.tsx', 'components/AiNotice.test.ts']) {
+      expect(existsSync(join(target, name))).toBe(existsSync(name))
+      if (existsSync(name)) expect(read(target, name)).toEqual(read('.', name))
+    }
+    expect(existsSync(join(target, 'app/api/chat/route.ts'))).toBe(false)
+    expect(read(target, 'AGENTS.md')).not.toContain('Replace the demo:')
+  })
+})

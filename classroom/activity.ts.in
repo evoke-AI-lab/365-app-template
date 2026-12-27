@@ -1,0 +1,44 @@
+
+// Author the two presets here. A public day is presentation, the stable key travels in saved work.
+import slot from '../lesson/release.json'
+
+type Pair = Record<Locale, string>
+type Task = {
+  code: string, topic: Pair, ask: Pair, doIt: Pair, explain: Pair, expect: Pair, coach: Pair[],
+  timing: Record<'5'|'10'|'20'|'probe'|'exit', Pair>
+}
+type Profile = {
+  title: Pair, description: Pair, accent: string, subjectKey: string, subject: Pair, team: 1|2|3,
+  limit: Pair, words: Record<string, Pair>, tasks: Task[]
+}
+export const activity: Profile = /*PROFILE*/
+const choices = Object.fromEntries(activity.tasks.map(task => [
+  task.code, { ...task, start: '#' + task.code },
+]))
+const facilitation = {
+  byCode: Object.fromEntries(activity.tasks.map(t => [t.code,t.code])),
+  library: Object.fromEntries(activity.tasks.map(t => [t.code,t.timing])),
+}
+export const dd365Lessons = {
+  main: {
+    id:slot.key, day:slot.day ?? '◇', view:'main', slug:slot.slug, type:slot.type,
+    subject:activity.subject, team:activity.team, title:activity.title,
+    accent:activity.accent, dark:false, limit:activity.limit, facilitation, choices,
+    ...choices[slot.preset],
+  },
+}
+export const workWords: Record<string,Pair> = {
+  intro:{'zh-HK':'挑戰',en:'Challenge'}, evidence:{'zh-HK':'把觀察加入回應',en:'Add observation to response'},
+  draft:{'zh-HK':'尚未儲存',en:'Unsaved work'}, save:{'zh-HK':'儲存作品',en:'Save work'},
+  open:{'zh-HK':'開啟作品',en:'Open work'}, undo:{'zh-HK':'復原',en:'Undo'}, redo:{'zh-HK':'重做',en:'Redo'},
+  saved:{'zh-HK':'已確認取得作品檔',en:'File confirmed'}, restored:{'zh-HK':'已開啟作品',en:'Work opened'},
+  reset:{'zh-HK':'再試一次',en:'Try again'}, help:{'zh-HK':'玩法',en:'How it works'},
+  local:{'zh-HK':'作品只留在本頁。離開前請儲存作品檔。',en:'Work stays on this page. Save a file before leaving.'},
+  invalid:{'zh-HK':'無法開啟這份作品，原有進度已保留。請選擇本活動的作品檔。',en:'Choose a work file from this activity. Your work has not changed.'},
+  clearTask:{'zh-HK':'要重新開始這道題目嗎？你可以按「復原」取回這一步。',en:'Start this task again? Undo will bring this step back.'},
+  replace:{'zh-HK':'開啟作品會取代目前未儲存的進度。仍要開啟嗎？',en:'Open this file and replace unsaved work?'},
+  changes:{'zh-HK':'選取檔案期間作品有改動，請再選一次。',en:'Your work changed while opening the file. Please choose it again.'},
+  fileHint:{'zh-HK':'作品檔可繼續編輯。回應 PDF 只供分享你填寫的答案。',en:'The work file is editable. A response PDF shares the answers you enter.'},
+  more:{'zh-HK':'下一題',en:'Next task'}, previous:{'zh-HK':'上一題',en:'Previous task'},
+  ...activity.words,
+}

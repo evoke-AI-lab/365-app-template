@@ -1,0 +1,82 @@
+/* Application body only. The bar, desk, presentation and paper use the same layout across activities. */
+.garden #app { --navy:var(--ink,#13334b); --fog:#f5f6f1; --tone:#076755; color:var(--navy); background:var(--fog); font-size:17px; line-height:1.52 }
+.garden #app * { box-sizing:border-box }
+.garden #app header { background:white }
+.garden #app button { cursor:pointer; color:inherit; font:inherit; font-weight:680; line-height:1.35; border:1px solid var(--line,#d6dfdd); border-radius:13px; padding:9px 14px; background:white; min-height:46px; touch-action:manipulation; scroll-margin-top:122px; transition:background .12s,color .12s,box-shadow .12s; overflow-wrap:anywhere }
+.garden #app button:focus-visible { outline:3px solid #2965b4; outline-offset:3px }
+.garden #app button:disabled { opacity:.52; cursor:default }
+.garden #app button:not(:disabled):hover { box-shadow:0 1px 7px #17334b22; border-color:var(--tone) }
+.garden #app button:active:not(:disabled) { transform:translateY(1px) }
+.garden #app button[aria-pressed=true],.garden #app .main-act { background:var(--tone); color:#fff; border-color:var(--tone) }
+.garden #app .accent { background:color-mix(in srgb,var(--tone) 9%,white); color:var(--tone); border-color:transparent }
+.garden #activity { max-width:1450px; margin:auto; padding:clamp(20px,3.1vw,48px) clamp(18px,4vw,54px) 20px }
+.garden .stage-top,.garden .note { display:flex; align-items:center; gap:16px; justify-content:space-between; flex-wrap:wrap }
+.garden .stage-top { margin-bottom:23px }
+.garden .eyebrow { color:var(--tone); font-size:.875rem; letter-spacing:.06em; font-weight:750 }
+.garden .stage-top h1 { font-size:clamp(1.6rem,2.4vw,2.45rem); font-weight:780; letter-spacing:-.022em; line-height:1.23; text-wrap:balance; margin:7px 0 0; max-width:30ch }
+.garden .tasks { display:flex; gap:4px; background:#e6ebe7; border-radius:17px; padding:4px; max-width:100% }
+.garden #app .tasks button { font-size:.92rem; flex:1 1 auto }
+.garden #app .tasks button:not([aria-pressed=true]) { background:transparent; border-color:transparent }
+.garden #app button[aria-pressed=true] { text-decoration:underline 2px; text-underline-offset:.23em }
+.garden #app [data-action=play][aria-pressed=true] { color:white; background:var(--tone) }
+.garden #app .tasks button[aria-pressed=true] { box-shadow:0 2px 3px #17334b24 }
+.garden #app .tasks button[aria-pressed=true]::before { content:"✓"; margin-right:.42em }
+.garden .bench { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(330px,1fr); gap:clamp(16px,2vw,34px); align-items:stretch }
+.garden .scene,.garden .panel { overflow:hidden; min-width:0; border-radius:26px; border:1px solid #142e4417 }
+.garden .scene { display:grid; place-items:center; background:linear-gradient(#94daef 0%,#b3d88a 52%,#eff4bc); position:relative }
+.garden .scene svg { display:block; width:100%; max-height:100% }
+.garden .scene .count { text-anchor:middle; font-size:21px; font-weight:780 }
+.garden .panel { display:flex; flex-direction:column; gap:14px; background:#fff; padding:clamp(21px,2.25vw,34px); box-shadow:0 3px 5px #192b3110 }
+.garden .panel h2 { font-size:1.36rem; color:var(--tone); font-weight:780; line-height:1.25; margin:0 }
+.garden .panel p { margin:0; line-height:1.65; text-wrap:pretty }
+.garden .tools { display:grid; gap:10px }
+.garden .segments,.garden .activities { display:flex; gap:7px }
+.garden #app .segments button { padding:8px; flex:1; font-size:.95rem }
+.garden #app .days { display:grid; grid-template-columns:repeat(7,1fr); gap:4px }
+.garden #app .days button { padding:3px; min-height:44px; border-radius:10px }
+.garden .adjust { display:flex; align-items:center; text-align:center; gap:10px; justify-content:space-between; font-variant-numeric:tabular-nums }
+.garden #app .adjust button { font-size:1.35rem; padding:8px 12px; min-width:49px; color:var(--tone) }
+.garden .mini { font-size:14px; font-weight:700; color:#3a5565 }
+.garden .reading { white-space:pre-line; background:var(--fog); border-radius:14px; padding:13px 16px; font-variant-numeric:tabular-nums; font-size:.97rem; font-weight:670; margin-top:auto; overflow-wrap:anywhere }
+.garden .reading:empty { display:none }
+.garden #app .main-act { flex:1; min-height:50px }
+.garden .activities { margin-top:3px; flex-wrap:wrap }
+.garden #app .activities button { font-size:.94rem }
+.garden .note { margin-top:12px; color:#486173; font-size:.88rem; min-height:46px }
+.garden .note button { color:var(--tone)!important }
+.garden #news { position:absolute }
+.garden .scene:has(.route) { background:linear-gradient(140deg,#b7deac,#88c8c1) }
+.garden .route { display:grid; gap:clamp(5px,.8vw,12px); grid-template-columns:repeat(4,1fr); width:min(100% - 36px,480px); margin:20px auto }
+.garden #app .tile { position:relative; aspect-ratio:1; min-width:0; min-height:0; box-shadow:0 4px 0 #bddbcc; border:2px solid transparent; padding:0; color:var(--navy) }
+.garden #app .tile:not(:disabled) { border-color:#1969bc; box-shadow:0 4px 0 #2866ab }
+.garden #app .tile:not(:disabled):hover { background:#effbff }
+.garden #app .tile:disabled { opacity:1; background:#ffffff6e }
+.garden #app .tile.used { background:#cbe8ff }
+.garden .tile small,.garden .tile b { font-size:14px; position:absolute; left:7%; top:5% }
+.garden .tile b { left:auto; top:auto; bottom:5%; right:8%; color:#12548b }
+.garden .tile svg { margin:auto; width:58% }
+.garden .outcome { color:var(--tone) }
+@media (max-width:920px) {
+ .garden .bench { grid-template-columns:minmax(0,1fr) minmax(302px,.95fr) }
+ .garden #activity { padding:20px }
+ .garden .panel { gap:11px; padding:18px }
+ .garden .stage-top { gap:12px; margin-bottom:15px }
+}
+@media (max-width:760px) {
+ .garden .bench { grid-template-columns:1fr; gap:12px }
+ .garden #app { font-size:16px }
+ .garden #activity { padding:14px 14px 20px; max-width:615px }
+ .garden .stage-top h1 { font-size:1.45rem; max-width:none; margin:4px 0 0 }
+ .garden .tasks { width:100% }
+ .garden #app .tasks button { flex:1; padding:7px 4px; min-height:var(--touch,44px); font-size:14px }
+ .garden .scene,.garden .panel { border-radius:18px }
+ .garden .scene svg.land { max-height:41vh }
+ .garden .panel { gap:10px; padding:15px }
+ .garden .panel h2 { font-size:1.14rem }
+ .garden .route { width:min(100% - 32px,352px); margin:14px 0 17px }
+ .garden .reading { padding:10px 12px }
+ .garden .activities { gap:5px }
+ .garden #app .activities button { padding:8px 10px }
+ .garden .note { gap:8px }
+}
+@media(prefers-reduced-motion:reduce){.garden #app button {transition:none}}

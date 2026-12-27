@@ -1,0 +1,23 @@
+import {expect,it} from 'vitest'
+it('has more than one solution per board and rejects diagonal jumps and repeated tiles',async()=>{
+ const file='../lesson/profile.mjs'
+ const {maps,valid,legal}=await import(file)
+ for(let i=0;i<maps.length;i++){
+   const wins:number[][]=[]
+   function step(p:number[]){
+     if(p.at(-1)===15){wins.push(p);return}
+     for(let n=0;n<16;n++)if(legal(p,n,i))step([...p,n])
+   }
+   step([0])
+   expect(wins.length).toBeGreaterThan(1)
+   for(const p of wins){
+     expect(valid(p,i)).toBe(true)
+     expect(new Set(p).size).toBe(p.length)
+     for(const n of maps[i].seeds)expect(p).toContain(n)
+     for(const n of maps[i].rocks)expect(p).not.toContain(n)
+   }
+   expect(valid([0,5],i)).toBe(false)
+   expect(valid([0,4,0],i)).toBe(false)
+   expect(valid([0,15],i)).toBe(false)
+ }
+})

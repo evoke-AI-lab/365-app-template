@@ -1,0 +1,17 @@
+import {expect,it} from 'vitest'
+it('distinguishes a missing day from zero, and does not invent an endpoint',async()=>{
+ const file='../lesson/profile.mjs'
+ const {initial,change,valid,summary}=await import(file)
+ const s=initial()
+ expect(summary(s.values)).toEqual({count:0,difference:null})
+ change(s,'zero')
+ expect(summary(s.values)).toEqual({count:1,difference:null})
+ change(s,'day-6')
+ change(s,'plus')
+ expect(summary(s.values)).toEqual({count:2,difference:1})
+ expect(s.values[4]).toBeNull()
+ change(s,'clear')
+ expect(summary(s.values)).toEqual({count:1,difference:null})
+ expect(valid({...s,day:7})).toBe(false)
+ expect(valid({...s,values:Array(7).fill(-1)})).toBe(false)
+})

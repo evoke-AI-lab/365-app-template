@@ -1,0 +1,31 @@
+import {pair,words,task} from './author.mjs'
+export const profile={
+ title:pair('七天種植記','Seven Days of Growth'),subject:pair('常識 · 觀察記錄','STEM · Observations'),subjectKey:'stem',
+ accent:'#ac5426',team:1,
+ description:pair('記錄幼苗的高度及葉片數目，分辨未量度和零，七天後再比較變化。','Keep seven days of plant measurements. Distinguish zero from a missing observation.'),
+ limit:pair('每天在同一時間觀察同一株植物。只填有量度的日子，其他日子留空。儲存作品檔，下次開啟後繼續。','Check the same plant at the same time. Leave missed days blank. Save a work file to carry on tomorrow.'),
+ words:words({
+  days:['觀察日','Day'],zero:['記錄 0','Record 0'],minus:['減少','Decrease'],plus:['增加','Increase'],clear:['當天未量度','No reading that day'],unknown:['未量度','Not measured'],recorded:['已記錄','Recorded'],
+  next:['下一天','Next day'],empty:['請先記錄一次觀察','Enter an observation first'],difference:['首末相差','First to last'],chart:['七天觀察圖','Seven-day observations'],height:['厘米','cm'],leaves:['片','leaves'],value:['觀察值','Reading'],
+ }),
+ tasks:[
+  task('D1',['高度','Height'],
+    [['幼苗每天長高一樣多嗎？','Does your seedling grow equally every day?'],
+     ['從泥面量至生長點，以最接近的整厘米記下高度。沒有量度的日子請留空。','Measure from the soil to the growing tip. Record the nearest centimetre. Leave missed days blank.'],
+     ['比較兩段有量度的日子。哪一段長高較多？','Compare two measured intervals. Over which did it grow more?']],
+    [['用尺示範起點和終點，讓學生各自試量一次。','Show both measuring points, then ask pupils to try.'],
+     ['每天重開同一份作品檔，量度後另存新檔。','Reopen the same work each day and save an updated copy.'],
+     ['比較相同長度的時段，避免把未量度當成沒有生長。','Compare equal intervals. Missing data do not imply zero growth.']],
+    ['能指出兩次有日期的量度及兩者的差異。','Identify two dated readings and compare them.'],
+    [['示範量一次，儲存並重開作品。','Measure once, save and reopen.'],['兩人核對同一株幼苗的起點和終點。','Ask a partner to check the measuring points.'],['重看七天的記錄，選兩段相同長度的日子，比較升幅。','Revisit the week and compare equal-length intervals.'],['空白的一天可否當作零厘米？','Is a blank day the same as zero?'],['說出下次要保持不變的一項量度條件。','Name one measurement condition to keep fixed.']]),
+  task('D2',['葉片數目','Leaf count'],
+    [['新葉和高度會同時改變嗎？','Do leaf count and height change together?'],
+     ['數一數已張開的葉片。沒有葉片就記 0，沒有觀察則留空。','Count open leaves. Enter 0 for none. Leave a missed day blank.'],
+     ['比較同一天的葉片數目和高度。兩個記錄是否支持你的想法？','Compare leaf count and height on the same days. Do the two records support your idea?']],
+    [['先約定怎樣才算一片已張開的葉。','Agree what counts as an open leaf.'],
+     ['先獨自點算，再與同伴核對。','Count independently before checking with a partner.'],
+     ['指出一段高度改變但葉片數量未變的日期，或說明仍欠哪些資料。','Find a height change without a new leaf, or explain what data are missing.']],
+    ['分辨零和未觀察，並能說出資料不足時不能下結論。','Distinguish zero from missing data and recognise when evidence is insufficient.'],
+    [['展示一個零和一個空格。','Show a zero and a blank.'],['用同一株植物比較兩個人的點算。','Compare two counts for the same plant.'],['對照高度和葉片的兩份每週記錄，找證據支持或修正預測。','Compare both weekly charts and revise the prediction.'],['沒有長出新葉便表示沒有生長嗎？','Does no new leaf mean no growth?'],['指出一項能由記錄支持的結論。','State one conclusion supported by the observations.']]),
+ ],
+}

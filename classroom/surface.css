@@ -1,0 +1,13 @@
+
+/* Keep the template's signed-in bar and accessibility notice. The desk owns the app title on standalone pages. */
+.shell:has([data-dd365-work]) > .bar:not(:has(.bar-back)) { display:none }
+.shell:has([data-dd365-work]) .bar-row { max-width:1400px; padding-block:6px; font-size:14px }
+.shell:has([data-dd365-work]) .page { padding:0; width:100%; max-width:none }
+[data-dd365-wait] { max-width:580px; padding:26px; margin:10vh auto; color:var(--ink) }
+[data-dd365-wait]:not([hidden]) { display:grid; gap:10px }
+.shell:has([data-dd365-work]) .bar-back { display:inline-flex; align-items:center; min-height:var(--touch,44px) }
+[data-dd365-wait]:not([data-failed]) button { display:none }
+[data-dd365-wait] button { background:var(--brand-tint); color:var(--brand); padding:12px; width:fit-content; border-radius:12px }
+[data-dd365-work] { display:contents }
+.garden .foot { margin-top:0; padding:6px; font-size:14px; background:#f5f6f1 }
+.garden .shell { background:#f5f6f1 }
