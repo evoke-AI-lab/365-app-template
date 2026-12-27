@@ -1,10 +1,26 @@
 node_modules
 .next
 .deploy
+coverage
+test-results
+*.tsbuildinfo
+next-env.d.ts
+*.log
+
+# Secrets. Only .env.example is for everybody, and it holds none.
 .env*
 !.env.example
-test-results
-.superpowers
+*.pem
+*.key
+*.p12
+*.pfx
+*.PublishSettings
+
+# Personal: this computer, its editors and its coding tools. AGENTS.md, CLAUDE.md and .cursor/rules/ are for everybody.
 .DS_Store
-next-env.d.ts
-*.tsbuildinfo
+.idea
+.vscode
+.superpowers
+.claude/settings.local.json
+CLAUDE.local.md
+.cursor/mcp.json
