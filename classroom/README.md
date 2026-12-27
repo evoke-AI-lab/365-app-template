@@ -29,7 +29,7 @@ pnpm dev
 - 目標資料夾須位於範本以外，父資料夾已存在。程式拒絕覆寫，亦不會複製現有 Git 歷史、工作檔或 `.env.local`。產生專案時不會建立儲存庫、登記或上架。
 - 資料夾名稱預設用作 `slug`。可在建立時指定 `--slug garden-lab`。範本只檢查本機格式，登記前要再核對是否可用。舊作品依靠穩定的 `key` 及題號開啟。
 - `--day 032` 只示範已獲編配日序的寫法。未定日子時省略，畫面顯示 ◇。日序可在 `lesson/release.json` 更新。**正式開放日期及香港時間由入口管理**，請勿因調動日子而更改已登記的網址。
-- 產生的應用程式預設 `usesAi: false`。獨立版在瀏覽器使用。進入 365 時保留 `getUser()`、入口的登入限制及返回連結。開發人員不需要把任何密鑰交給學生。
+- 產生的應用程式不用 AI，預設 `usesAi: false`。要加入 AI，跟新專案 `AGENTS.md` 的「AI」一節做，再把 `usesAi` 改為 `true`；AI 只經 365 入口，用量記在使用者的額度。獨立版在瀏覽器使用。進入 365 時保留 `getUser()`、入口的登入限制及返回連結。開發人員不需要把任何密鑰交給學生。
 
 ## 用兩個視窗驗收
 
@@ -67,7 +67,7 @@ node scripts/package-azure.mjs
 
 ## English
 
-Use the existing demo when you only need the base app. To start a classroom activity, run the first command block above from the template root. Choose a new sibling directory and one profile. Each makes a standalone project that retains the portal identity check and home link. The command does not create a repository, register a slot, run a deployment or copy local credentials. The new app starts without AI calls.
+Use the existing demo when you only need the base app. To start a classroom activity, run the first command block above from the template root. Choose a new sibling directory and one profile. Each makes a standalone project that retains the portal identity check and home link. The command does not create a repository, register a slot, run a deployment or copy local credentials. The new app starts without AI calls. To add them, follow "AI" in its `AGENTS.md` and set `usesAi` to `true`: they go through the 365 portal only, which counts them for the user.
 
 | Profile | Learning action | Two starting points |
 | --- | --- | --- |

@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -78,6 +78,37 @@ describe('classroom defaults', () => {
       if (existsSync(name)) expect(read(target, name)).toEqual(read('.', name))
     }
     expect(existsSync(join(target, 'app/api/chat/route.ts'))).toBe(false)
-    expect(read(target, 'AGENTS.md')).not.toContain('Replace the demo:')
+    const rules = read(target, 'AGENTS.md')
+    for (const left of ['Replace the demo:', 'pnpm classroom lab', 'scripts/classroom.mjs']) expect(rules).not.toContain(left)
+    expect(rules).toContain('pnpm lesson')
   })
+})
+
+describe('an app that was made here', () => {
+  // The tests of the app itself, as its author runs them. They are not collected here, because they are made with the app.
+  const target = join(dir, 'its-own-tests')
+  const inApp = (command: string, ...args: string[]) => {
+    const { status, stdout, stderr } = spawnSync(command, args, { cwd: target, encoding: 'utf8', env: { ...process.env, PORTAL_URL: '' } })
+    return { status, output: stdout + stderr }
+  }
+  const vitest = (...files: string[]) => inApp(process.execPath, 'node_modules/vitest/vitest.mjs', 'run', ...files)
+  const passed = expect.objectContaining({ status: 0 })
+
+  beforeAll(() => {
+    expect(run('tool', target).status).toBe(0)
+    symlinkSync(join(process.cwd(), 'node_modules'), join(target, 'node_modules'))
+    expect(inApp('git', 'init', '-q')).toEqual(passed) // rules.test.ts reads the files that git would keep
+    expect(inApp(process.execPath, 'scripts/prepare.mjs')).toEqual(passed)
+  })
+
+  it('passes its own tests', () => {
+    expect(vitest()).toEqual(passed)
+  }, 60_000)
+
+  it('passes them too when its author adds AI and says so in 365.json', () => {
+    mkdirSync(join(target, 'app/api/chat'), { recursive: true })
+    cpSync('app/api/chat/route.ts', join(target, 'app/api/chat/route.ts'))
+    writeFileSync(join(target, '365.json'), JSON.stringify({ ...json(target, '365.json'), usesAi: true }))
+    expect(vitest('rules.test.ts', 'app')).toEqual(passed)
+  }, 60_000)
 })
