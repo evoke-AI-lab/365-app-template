@@ -67,9 +67,9 @@ describe('with a user', () => {
 })
 
 describe('the shell', () => {
-  const { repoUrl } = manifest
-  beforeEach(() => { manifest.repoUrl = 'https://github.com/example-owner/example-app' })
-  afterEach(() => { manifest.repoUrl = repoUrl })
+  const { repoUrl, usesAi } = manifest
+  beforeEach(() => { Object.assign(manifest, { repoUrl: 'https://github.com/example-owner/example-app', usesAi: true }) })
+  afterEach(() => { Object.assign(manifest, { repoUrl, usesAi }) })
 
   it('opens the source link in a new tab, without giving GitHub this page, and says so to screen readers', async () => {
     vi.stubEnv('PORTAL_URL', '') // standalone: no balance to fetch
@@ -78,6 +78,21 @@ describe('the shell', () => {
     const en = html(await Shell({ user, children: child }))
     expect(en).toContain('View the source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>')
     expect(en).toContain('href="https://github.com/example-owner/example-app"')
+  })
+
+  it('shows no credit in an app that uses no AI, and asks the portal for nothing: such an app can do without a server', async () => {
+    vi.stubEnv('PORTAL_URL', 'http://localhost:3650')
+    manifest.usesAi = false
+    const fetch = vi.fn(async () => Response.json({ used_percent: 8, resets_at: null }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const out = html(await Shell({ user, children: child }))
+      expect(out).not.toContain('bar-credit')
+      expect(out).toContain('Chan Tai Man')
+      expect(fetch).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('under the portal, shows the AI credit left as a percentage, linked to the credit page', async () => {

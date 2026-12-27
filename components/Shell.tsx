@@ -5,13 +5,13 @@ import { t } from '@/lib/i18n'
 import type { AppUser } from '@/lib/user'
 
 /**
- * The frame around every page. Under the portal: a way back to it, the app name, the AI credit and the user's name.
+ * The frame around every page. Under the portal: a way back to it, the app name, the user's name, and the AI credit in an app that uses AI.
  * Standalone: the app name only. Links to the portal are plain <a>: it is another site, so <Link> would not work.
  */
 export async function Shell({ user, children }: { user: AppUser; children: ReactNode }) {
   const locale = user.locale
   const portalUrl = getMode() === 'portal' ? getPortalUrl() : null
-  const balance = portalUrl ? await getBalance(user) : null
+  const balance = portalUrl && manifest.usesAi ? await getBalance(user) : null
   const brand = getBrandName()
   const repoUrl = getRepoUrl()
 
