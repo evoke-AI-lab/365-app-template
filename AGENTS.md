@@ -9,11 +9,19 @@ Every coding tool reads this one file: `CLAUDE.md` and `.cursor/rules/365-app.md
 
 ## Make an app from it
 
+**A classroom activity** with a teacher's desk, tasks to hand out and work to save: `pnpm classroom lab ../garden-lab` makes a
+working app in a new folder beside this one (`lab`, `game`, `studio` or `tool`; `classroom/README.md`). It brings these rules
+along, so go on in that folder.
+
+**Any other app:**
+
 1. "Use this template" on GitHub, clone your repository, `pnpm install`, `cp .env.example .env.local`, a branch.
 2. `365.json`: `slug`, `name`, `tagline`, `description`, `author`, `repoUrl`, and `usesAi` ("AI" below).
-3. Replace the demo: `app/page.tsx`, `app/DemoForm.tsx`, `app/api/chat/`, and the tests beside them. Keep everything else: it is
-   what lets the app live under 365.
-4. When the demo is gone, delete this list too.
+3. Replace the demo: `app/page.tsx`, `app/DemoForm.tsx`, `app/api/chat/`, and the tests beside them.
+4. Delete what makes other apps: `classroom/`, `scripts/classroom.mjs`, its test, the `classroom` line in `package.json`, and
+   `pnpm remove esbuild @next/env qrcode-generator`, with their line in "Packages". Keep everything else: it is what lets the app
+   live under 365.
+5. Then delete this list too.
 
 | Where | What it is |
 |---|---|
@@ -122,6 +130,7 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 | `server-only` | Stops the build when server code gets into the browser |
 | `tailwindcss`, `@tailwindcss/postcss` | The look of your own pages |
 | `typescript`, `vitest`, `@types/*` | Types and tests |
+| `esbuild`, `@next/env`, `qrcode-generator` | Only for an app from `pnpm classroom`: its activity's build, its settings, its QR code |
 
 That is all of the base, and most apps need no more. Before you add one:
 

@@ -80,6 +80,26 @@ describe('every coding tool reads the same rules', () => {
   })
 })
 
+describe('AGENTS.md says what is there', () => {
+  const { text } = read('AGENTS.md')
+  /** The names in backquotes in the first column of the table that starts with `head`. */
+  const firstColumn = (head: string) =>
+    text.slice(text.indexOf(head)).split('\n\n')[0].split('\n').slice(2).flatMap((row) => [...row.split('|')[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name))
+
+  it('names every package, so that a new one says what it is for', () => {
+    const named = firstColumn('| Package | For |')
+    const installed = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+    expect(installed.filter((name) => !named.includes(name.startsWith('@types/') ? '@types/*' : name))).toEqual([])
+    expect(named.filter((name) => name !== '@types/*' && !installed.includes(name))).toEqual([])
+  })
+
+  it('names only files that exist', () => {
+    const named = firstColumn('| Where | What it is |')
+    expect(named).toContain('lib/ai.ts')
+    expect(named.filter((path) => !existsSync(join(import.meta.dirname, path)))).toEqual([])
+  })
+})
+
 describe('the patterns above', () => {
   it.each([
     ['AI_PACKAGE', AI_PACKAGE, ['openai', 'ai', '@ai-sdk/openai', '@anthropic-ai/sdk', '@google/genai', '@langchain/core'], ['next', 'jose', '@types/node']],

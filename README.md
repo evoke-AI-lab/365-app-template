@@ -67,6 +67,7 @@ App 有兩種執行方式：
 - `app/page.tsx`（和 `app/DemoForm.tsx`）是示範頁，換成你自己的 App，同時刪去示範頁的測試 `app/page.test.ts`。其他測試不依賴示範頁，也不依賴 `365.json` 裏的 slug。
 - `365.json` 的其他欄位是 App 在 365 的自我介紹（見下一節）。
 - `lib/i18n.ts` 是所有畫面文字，每個字串都要有 `zh-HK` 和 `en`。
+- 刪去用來產生其他 App 的 `classroom/`、`scripts/classroom.mjs`、它的測試，以及 `package.json` 裏 `classroom` 那一行；再執行 `pnpm remove esbuild @next/env qrcode-generator`，並刪去 `AGENTS.md`「Packages」裏它們那一行。
 - 要用 AI，見下面「AI 怎樣運作」。App 不用 AI：把 `365.json` 的 `usesAi` 設為 `false`，並刪去 `app/api/chat/`。
 - `pnpm test` 執行測試。其中 `rules.test.ts` 檢查 AI 只經 `lib/ai.ts`、`usesAi` 正確、repo 沒有 key，以及套件版本固定。
 
@@ -283,6 +284,7 @@ What to change next:
 - `app/page.tsx` (with `app/DemoForm.tsx`) is the demo page. Replace it with your own app and delete the demo's tests, `app/page.test.ts`, with it. The other tests depend neither on the demo page nor on the slug in `365.json`.
 - The other fields of `365.json` introduce the app in 365 (see the next part).
 - `lib/i18n.ts` holds every string on screen; each one needs `zh-HK` and `en`.
+- Delete what makes other apps: `classroom/`, `scripts/classroom.mjs`, its test, and the `classroom` line in `package.json`. Then run `pnpm remove esbuild @next/env qrcode-generator`, and delete their line under "Packages" in `AGENTS.md`.
 - To use AI, see "How AI works" below. An app without AI: set `usesAi` to `false` in `365.json`, and delete `app/api/chat/`.
 - `pnpm test` runs the tests. Among them, `rules.test.ts` checks that AI goes through `lib/ai.ts` only, that `usesAi` is right, that the repo holds no key, and that packages have exact versions.
 
