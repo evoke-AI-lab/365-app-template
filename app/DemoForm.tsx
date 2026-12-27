@@ -10,6 +10,9 @@ const ERRORS: Record<string, Key> = {
   rate_limited: 'rateLimited',
   usage_unavailable: 'usageUnavailable',
   account_inactive: 'accountInactive',
+  // For whoever runs the portal to put right (no provider, or the app is registered as not using AI): trying again does not help.
+  ai_not_configured: 'aiOff',
+  app_without_ai: 'aiOff',
   unauthenticated: 'reload',
   invalid_request: 'invalidPrompt',
 }
