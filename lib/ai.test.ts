@@ -123,6 +123,8 @@ describe('streamChat', () => {
     [502, 'upstream_error'],
     [503, 'usage_unavailable'],
     [403, 'account_inactive'],
+    [403, 'app_without_ai'],
+    [503, 'ai_not_configured'],
   ])('maps %i to %s', async (status, code) => {
     portalMode()
     fetchMock.mockResolvedValue(Response.json({ error: { code: status === 500 ? 'internal_error' : code, message: 'x' } }, { status }))

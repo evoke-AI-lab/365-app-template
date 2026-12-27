@@ -106,6 +106,8 @@ describe('the demo form\'s error message', () => {
   it.each([
     ['usage_unavailable', '用量服務暫時未能使用，請稍後再試。', 'The usage service is not available at the moment. Please try again shortly.'],
     ['account_inactive', '這個帳戶已停用。', 'This account is not active.'],
+    ['ai_not_configured', '這裏尚未開通 AI。', 'AI is not switched on here yet.'],
+    ['app_without_ai', '這裏尚未開通 AI。', 'AI is not switched on here yet.'],
   ])('%s: its own text in both languages, no copy-it link', (code, zh, en) => {
     expect(show(code, 'zh-HK')).toContain(`<strong>${zh}</strong>`)
     expect(show(code, 'en')).toContain(`<strong>${en}</strong>`)

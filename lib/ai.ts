@@ -7,10 +7,12 @@ const STATUS = {
   unauthenticated: 401,
   credit_exhausted: 402,
   account_inactive: 403,
+  app_without_ai: 403,
   request_too_large: 413,
   rate_limited: 429,
   upstream_error: 502,
   ai_paused: 503,
+  ai_not_configured: 503,
   usage_unavailable: 503,
 } as const
 
