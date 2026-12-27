@@ -16,6 +16,7 @@
   --line: #dde5ec;
   --mist: #f3f6f9;
   --danger: #a3261b;
+  --touch: 44px; /* the least height of what a finger presses */
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang HK', 'Noto Sans HK',
     'Microsoft JhengHei', sans-serif;
   --font-zh: 'PingFang HK', 'Noto Sans HK', 'Microsoft JhengHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -44,16 +45,19 @@ a { color: var(--brand); text-underline-offset: 2px; }
 
 .foot { border-top: 1px solid var(--line); padding: 16px 24px; text-align: center; font-size: 14px; }
 
+/* The one main button of a screen, and `button secondary` for the others: also for your own pages. */
+.button { justify-self: start; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: var(--touch); font: inherit; font-weight: 600; padding: 8px 20px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; }
+.button:hover { background: var(--brand-strong); }
+.button.secondary { background: #fff; color: var(--brand); }
+.button.secondary:hover { background: var(--brand-tint); }
+
 .demo { display: grid; gap: 12px; max-width: 720px; }
 .demo label { font-weight: 600; }
 .demo textarea { font: inherit; padding: 10px 12px; border: 1px solid #b9c7d3; border-radius: 8px; resize: vertical; }
 .demo textarea:focus-visible { outline-offset: 0; border-color: var(--brand); }
-.demo button { justify-self: start; font: inherit; font-weight: 600; padding: 8px 20px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; }
-.demo button:hover { background: var(--brand-strong); }
-.demo button.secondary { background: #fff; color: var(--brand); }
-.demo button.secondary:hover { background: var(--brand-tint); }
 .demo h2 { font-size: 15px; font-weight: 600; color: var(--ink-2); margin-top: 12px; }
 .answer { min-height: 6rem; padding: 14px 16px; background: var(--mist); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-check { font-size: 14px; color: var(--ink-2); }
 .error { display: grid; gap: 4px; color: var(--danger); background: #fdf1ef; border: 1px solid #f1c8c2; border-radius: 8px; padding: 10px 14px; }
 .error strong { font-weight: 600; }
 

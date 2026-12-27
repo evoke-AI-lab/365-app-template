@@ -3,8 +3,8 @@ import { localeFrom, t } from '@/lib/i18n'
 
 describe('t', () => {
   it('answers in the requested language and fills in values', () => {
-    expect(t('zh-HK', 'creditExhausted')).toBe('免費額度已用完')
-    expect(t('en', 'creditExhausted')).toBe('Your free AI credit is used up')
+    expect(t('zh-HK', 'send')).toBe('傳送')
+    expect(t('en', 'send')).toBe('Send')
     expect(t('zh-HK', 'back', { brand: 'StarlingMind' })).toBe('返回 StarlingMind')
   })
 })

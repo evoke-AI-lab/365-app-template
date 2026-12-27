@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { getBalance } from '@/lib/ai'
-import { getBrandName, getMode, getPortalUrl, getRepoUrl, getSlug, manifest } from '@/lib/config'
+import { getBrandName, getCreditUrl, getMode, getPortalUrl, getRepoUrl, getSlug, manifest } from '@/lib/config'
 import { t } from '@/lib/i18n'
 import type { AppUser } from '@/lib/user'
 
@@ -11,6 +11,7 @@ import type { AppUser } from '@/lib/user'
 export async function Shell({ user, children }: { user: AppUser; children: ReactNode }) {
   const locale = user.locale
   const portalUrl = getMode() === 'portal' ? getPortalUrl() : null
+  const creditUrl = getCreditUrl()
   const balance = portalUrl && manifest.usesAi ? await getBalance(user) : null
   const brand = getBrandName()
   const repoUrl = getRepoUrl()
@@ -27,8 +28,8 @@ export async function Shell({ user, children }: { user: AppUser; children: React
           <span className="bar-app">{manifest.name[locale]}</span>
           {portalUrl && (
             <span className="bar-end">
-              {balance && (
-                <a href={`${portalUrl}/credit`} className="bar-credit">
+              {balance && creditUrl && (
+                <a href={creditUrl} className="bar-credit">
                   {t(locale, 'credit', { percent: String(balance.leftPercent) })}
                 </a>
               )}

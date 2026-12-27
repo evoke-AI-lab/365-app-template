@@ -43,6 +43,9 @@ export function getPortalUrl(env: Env = process.env): string | null {
   return url ? url.replace(/\/+$/, '') : null
 }
 
+/** The portal's page about the user's AI credit: what is left, where it went and when it starts again. Null standalone. */
+export const getCreditUrl = (env: Env = process.env): string | null => (getMode(env) === 'portal' ? `${getPortalUrl(env)}/credit` : null)
+
 /**
  * The product name shown to people: BRAND_NAME, or the portal's name when the app was made for the portal. Empty
  * standalone without BRAND_NAME: a copy carries no name but its own. The only place the default is written.
