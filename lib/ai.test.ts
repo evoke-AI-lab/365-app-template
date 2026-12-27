@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-import { AiError, getBalance, parseSse, streamChat } from '@/lib/ai'
+import { AiError, chatJson, getBalance, parseSse, streamChat } from '@/lib/ai'
 import type { AppUser } from '@/lib/user'
 
 const PORTAL = 'http://localhost:3650'
 const portalUser: AppUser = { id: 'u1', name: 'Chan Tai Man', userType: 'school', schools: [], locale: 'en', token: 'identity-token' }
 const localUser: AppUser = { id: 'local', name: 'Local user', userType: 'local', schools: [], locale: 'zh-HK', token: null }
 const hello = [{ role: 'user' as const, content: 'hello' }]
+const limits = { maxTokens: 50, signal: new AbortController().signal }
 
 const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
@@ -26,6 +27,7 @@ function standaloneMode(env: Record<string, string> = {}) {
   vi.stubEnv('AI_BASE_URL', env.AI_BASE_URL ?? 'http://localhost:3660/v1/')
   vi.stubEnv('AI_API_KEY', env.AI_API_KEY ?? 'sk-test-key')
   vi.stubEnv('AI_MODEL', env.AI_MODEL ?? 'mock-1')
+  vi.stubEnv('AI_REASONING_EFFORT', env.AI_REASONING_EFFORT ?? '')
 }
 
 /** A streamed answer delivered in exactly these network chunks. */
@@ -54,14 +56,15 @@ describe('streamChat', () => {
     portalMode()
     vi.stubEnv('AI_API_KEY', 'sk-must-not-be-used')
     vi.stubEnv('AI_MODEL', 'model-must-not-be-sent')
+    vi.stubEnv('AI_REASONING_EFFORT', 'none')
     fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
 
-    await readAll(await streamChat(portalUser, hello))
+    await readAll(await streamChat(portalUser, hello, limits))
 
     expect(fetchMock.mock.calls[0][0]).toBe(`${PORTAL}/api/ai/v1/chat/completions`)
     expect(sentInit().method).toBe('POST')
     expect(sentHeaders().get('authorization')).toBe('Bearer identity-token')
-    expect(sentBody()).toEqual({ messages: hello, stream: true })
+    expect(sentBody()).toEqual({ messages: hello, stream: true, max_completion_tokens: 50 })
     expect(JSON.stringify(sentInit())).not.toContain('sk-must-not-be-used')
   })
 
@@ -69,14 +72,14 @@ describe('streamChat', () => {
     portalMode()
     fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
 
-    await readAll(await streamChat(portalUser, hello, { maxTokens: 50 }))
+    await readAll(await streamChat(portalUser, hello, limits))
 
     expect(sentBody()).toEqual({ messages: hello, stream: true, max_completion_tokens: 50 })
   })
 
   it('portal mode without a token refuses before calling anything', async () => {
     portalMode()
-    await expect(streamChat({ ...portalUser, token: null }, hello)).rejects.toMatchObject({ code: 'unauthenticated', status: 401 })
+    await expect(streamChat({ ...portalUser, token: null }, hello, limits)).rejects.toMatchObject({ code: 'unauthenticated', status: 401 })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -84,12 +87,19 @@ describe('streamChat', () => {
     standaloneMode()
     fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
 
-    await readAll(await streamChat(localUser, hello, { maxTokens: 50 }))
+    await readAll(await streamChat(localUser, hello, limits))
 
     expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3660/v1/chat/completions')
     expect(sentHeaders().get('authorization')).toBe('Bearer sk-test-key')
     expect(sentHeaders().get('content-type')).toBe('application/json')
     expect(sentBody()).toEqual({ model: 'mock-1', messages: hello, stream: true, max_completion_tokens: 50 })
+  })
+
+  it('standalone mode sends AI_REASONING_EFFORT when it is set: some models think, hidden, before they answer', async () => {
+    standaloneMode({ AI_REASONING_EFFORT: 'none' })
+    fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
+    await readAll(await streamChat(localUser, hello, limits))
+    expect(sentBody()).toEqual({ model: 'mock-1', reasoning_effort: 'none', messages: hello, stream: true, max_completion_tokens: 50 })
   })
 
   it('turns SSE chunks into plain text and stops at [DONE]', async () => {
@@ -109,7 +119,7 @@ describe('streamChat', () => {
         delta(' after done'),
       ]),
     )
-    expect(await readAll(await streamChat(portalUser, hello))).toBe('你好 world')
+    expect(await readAll(await streamChat(portalUser, hello, limits))).toBe('你好 world')
   })
 
   it.each([
@@ -128,7 +138,7 @@ describe('streamChat', () => {
   ])('maps %i to %s', async (status, code) => {
     portalMode()
     fetchMock.mockResolvedValue(Response.json({ error: { code: status === 500 ? 'internal_error' : code, message: 'x' } }, { status }))
-    const err = await streamChat(portalUser, hello).catch((e) => e)
+    const err = await streamChat(portalUser, hello, limits).catch((e) => e)
     expect(err).toBeInstanceOf(AiError)
     expect(err).toMatchObject({ code, status: status === 500 ? 502 : status })
   })
@@ -146,7 +156,7 @@ describe('streamChat', () => {
     ]
     for (const [res, code] of cases) {
       fetchMock.mockResolvedValueOnce(res)
-      const err = await streamChat(portalUser, hello).catch((e) => e)
+      const err = await streamChat(portalUser, hello, limits).catch((e) => e)
       expect(err, `${res.status} → ${code}`).toMatchObject({ code })
     }
   })
@@ -155,22 +165,22 @@ describe('streamChat', () => {
     standaloneMode({ AI_API_KEY: 'sk-secret-value' })
     for (const status of [401, 403]) {
       fetchMock.mockResolvedValueOnce(Response.json({ error: { message: 'Incorrect API key provided: sk-secret-value' } }, { status }))
-      const err = await streamChat(localUser, hello).catch((e) => e)
+      const err = await streamChat(localUser, hello, limits).catch((e) => e)
       expect(err).toMatchObject({ code: 'upstream_error', status: 502 })
       expect(err.message).toContain('AI_API_KEY')
       expect(err.message).not.toContain('sk-secret-value')
     }
     fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 'rate_limit_exceeded' } }, { status: 429 }))
-    await expect(streamChat(localUser, hello)).rejects.toMatchObject({ code: 'rate_limited' })
+    await expect(streamChat(localUser, hello, limits)).rejects.toMatchObject({ code: 'rate_limited' })
     fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 'credit_exhausted' } }, { status: 402 }))
-    await expect(streamChat(localUser, hello)).rejects.toMatchObject({ code: 'upstream_error' })
+    await expect(streamChat(localUser, hello, limits)).rejects.toMatchObject({ code: 'upstream_error' })
   })
 
   it('standalone without a key throws an error that names AI_API_KEY', async () => {
     standaloneMode({ AI_API_KEY: '' })
-    const err = await streamChat(localUser, hello).catch((e) => e)
+    const err = await streamChat(localUser, hello, limits).catch((e) => e)
     expect(err).toBeInstanceOf(AiError)
-    expect(err.code).toBe('upstream_error')
+    expect(err).toMatchObject({ code: 'ai_not_configured', status: 503 }) // trying again does not help
     expect(err.message).toContain('AI_API_KEY')
     // True in both run modes: `pnpm dev` reads .env.local, `pnpm start` only the real environment.
     expect(err.message).toMatch(/in the environment/)
@@ -182,14 +192,14 @@ describe('streamChat', () => {
   it('an unreachable AI service is upstream_error', async () => {
     portalMode()
     fetchMock.mockRejectedValue(new TypeError('fetch failed'))
-    await expect(streamChat(portalUser, hello)).rejects.toMatchObject({ code: 'upstream_error', status: 502 })
+    await expect(streamChat(portalUser, hello, limits)).rejects.toMatchObject({ code: 'upstream_error', status: 502 })
   })
 
   it('aborts the upstream request when the caller signal aborts', async () => {
     portalMode()
     fetchMock.mockResolvedValue(new Response(new ReadableStream()))
     const caller = new AbortController()
-    await streamChat(portalUser, hello, { signal: caller.signal })
+    await streamChat(portalUser, hello, { ...limits, signal: caller.signal })
     const upstream = sentInit().signal!
     expect(upstream.aborted).toBe(false)
     caller.abort()
@@ -199,9 +209,62 @@ describe('streamChat', () => {
   it('aborts the upstream request when the returned stream is cancelled', async () => {
     portalMode()
     fetchMock.mockResolvedValue(new Response(new ReadableStream()))
-    const stream = await streamChat(portalUser, hello)
+    const stream = await streamChat(portalUser, hello, limits)
     await stream.cancel()
     expect(sentInit().signal!.aborted).toBe(true)
+  })
+})
+
+describe('chatJson', () => {
+  type Quiz = { question: string; answer: number }
+  const schema = { type: 'object', properties: { question: { type: 'string' }, answer: { type: 'integer' } }, required: ['question', 'answer'], additionalProperties: false }
+  const read = (v: unknown): Quiz | null => ((v as Quiz)?.answer > 0 ? (v as Quiz) : null)
+  const ask = (opts = {}) => chatJson(portalUser, hello, { name: 'quiz', schema, read }, { ...limits, ...opts })
+  const answers = (choice: object) => fetchMock.mockResolvedValueOnce(Response.json({ choices: [{ index: 0, finish_reason: 'stop', ...choice }] }))
+
+  it('asks the portal for an answer in the shape that is named, and gives it as data', async () => {
+    portalMode()
+    answers({ message: { content: '{"question":"1+1?","answer":2}' } })
+    expect(await ask({ maxTokens: 300 })).toEqual({ question: '1+1?', answer: 2 })
+    expect(fetchMock.mock.calls[0][0]).toBe(`${PORTAL}/api/ai/v1/chat/completions`)
+    expect(sentHeaders().get('authorization')).toBe('Bearer identity-token')
+    expect(sentBody()).toEqual({
+      messages: hello,
+      stream: false,
+      response_format: { type: 'json_schema', json_schema: { name: 'quiz', strict: true, schema } },
+      max_completion_tokens: 300,
+    })
+  })
+
+  it.each([
+    ['cut off at the limit, also when it happens to be whole', { finish_reason: 'length', message: { content: '{"question":"1+1?","answer":2}' } }],
+    ['refused by the model', { message: { content: null, refusal: 'I cannot help with that.' } }],
+    ['no JSON', { message: { content: 'Here is your quiz' } }],
+    ['not what `read` takes', { message: { content: '{"question":"1+1?","answer":0}' } }],
+    ['without a text', { message: {} }],
+  ])('an answer that is %s is answer_unusable, and its text is not in the error', async (_, choice) => {
+    portalMode()
+    answers(choice)
+    const err = await ask().catch((e) => e)
+    expect(err).toBeInstanceOf(AiError)
+    expect(err).toMatchObject({ code: 'answer_unusable', status: 502 })
+    expect(err.message).not.toMatch(/1\+1|Here is|cannot help/)
+  })
+
+  it('a refusal of the portal keeps its code, and an answer that breaks off is upstream_error', async () => {
+    portalMode()
+    fetchMock.mockResolvedValueOnce(Response.json({ error: { code: 'credit_exhausted' } }, { status: 402 }))
+    await expect(ask()).rejects.toMatchObject({ code: 'credit_exhausted', status: 402 })
+    fetchMock.mockResolvedValueOnce(new Response('{"choices":['))
+    await expect(ask()).rejects.toMatchObject({ code: 'upstream_error' })
+  })
+
+  it('stops with the caller, who does not wait for the answer any more', async () => {
+    portalMode()
+    answers({ message: { content: '{"question":"1+1?","answer":2}' } })
+    const caller = new AbortController()
+    await ask({ signal: caller.signal })
+    expect(sentInit().signal).toBe(caller.signal)
   })
 })
 

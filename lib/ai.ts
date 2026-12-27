@@ -11,6 +11,7 @@ const STATUS = {
   request_too_large: 413,
   rate_limited: 429,
   upstream_error: 502,
+  answer_unusable: 502,
   ai_paused: 503,
   ai_not_configured: 503,
   usage_unavailable: 503,
@@ -30,38 +31,30 @@ export class AiError extends Error {
 
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
-/**
- * Ask the AI and get its answer as a stream of UTF-8 text, as it is written. Under the portal the call goes to the
- * portal's AI gateway with the user's identity token (the app holds no key); standalone it goes to your own
- * OpenAI-compatible provider (AI_BASE_URL, AI_API_KEY, AI_MODEL). Throws `AiError`. Cancelling the stream, or aborting
- * `opts.signal`, stops the generation upstream.
- *
- * `opts.maxTokens` is sent as `max_completion_tokens`, because newer OpenAI models refuse the old `max_tokens`. A model
- * that reasons before it answers counts that hidden text too, so a small limit can leave no answer at all.
- * A service that knows only `max_tokens` may refuse this or ignore it: use that name here then.
- */
-export async function streamChat(
-  user: AppUser,
-  messages: ChatMessage[],
-  opts: { maxTokens?: number; signal?: AbortSignal } = {},
-): Promise<ReadableStream<Uint8Array>> {
-  const { url, key, model, standalone } = target(user)
-  const cancelled = new AbortController()
-  const signal = opts.signal ? AbortSignal.any([opts.signal, cancelled.signal]) : cancelled.signal
+/** Both are required, because each answer costs the user something. */
+type Options = {
+  /**
+   * The longest answer, in tokens. Sent as `max_completion_tokens`, because newer OpenAI models refuse the old `max_tokens`. A
+   * model that reasons before it answers counts that hidden text too, so a small limit can leave no answer at all. A service
+   * that knows only `max_tokens` may refuse this or ignore it: use that name in `callAi` then.
+   */
+  maxTokens: number
+  /**
+   * Pass the request's own signal, so that nothing goes on for a reader who has left or pressed Stop. On your own service that
+   * ends the cost too. The portal lets the answer finish, because only then the provider says what it cost: `maxTokens` is what
+   * keeps a call cheap there.
+   */
+  signal: AbortSignal
+}
 
-  let res: Response
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ...(model && { model }), messages, stream: true, ...(opts.maxTokens && { max_completion_tokens: opts.maxTokens }) }),
-      signal,
-      cache: 'no-store',
-    })
-  } catch {
-    throw new AiError('upstream_error', signal.aborted ? 'The AI call was cancelled.' : 'Could not reach the AI service.')
-  }
-  if (!res.ok || !res.body) throw await toAiError(res, standalone)
+/**
+ * Ask the AI and get its answer as a stream of UTF-8 text, as it is written. Throws `AiError`. Cancelling the stream, or
+ * aborting `signal`, ends the call.
+ */
+export async function streamChat(user: AppUser, messages: ChatMessage[], { maxTokens, signal }: Options): Promise<ReadableStream<Uint8Array>> {
+  const cancelled = new AbortController()
+  const res = await callAi(user, { messages, stream: true }, { maxTokens, signal: AbortSignal.any([signal, cancelled.signal]) })
+  if (!res.body) throw new AiError('upstream_error', 'The AI service answered without a body.')
 
   const reader = res.body.pipeThrough(sseToText()).getReader()
   return new ReadableStream<Uint8Array>({
@@ -78,6 +71,63 @@ export async function streamChat(
       cancelled.abort()
     },
   })
+}
+
+/** What the answer has to look like: a name for it (letters, digits, `_` and `-`), its JSON schema, and `read`. */
+export type Shape<T> = {
+  name: string
+  /** For OpenAI's strict mode: the outermost is an object, every object has `additionalProperties: false`, and all of its fields are `required`. */
+  schema: Record<string, unknown>
+  /** The answer as your own type, or null when it is not one. Check here what a schema cannot say, such as "one answer is right". */
+  read: (value: unknown) => T | null
+}
+
+/**
+ * Ask the AI for data instead of text, such as the questions of a quiz: the whole answer at once, in the shape that you name.
+ * Throws `AiError`; `answer_unusable` when the answer was cut off at the limit, refused by the model, or not in that shape. It
+ * has been paid for then, so ask the user before you try again.
+ */
+export async function chatJson<T>(user: AppUser, messages: ChatMessage[], { name, schema, read }: Shape<T>, opts: Options): Promise<T> {
+  const response_format = { type: 'json_schema', json_schema: { name, strict: true, schema } }
+  const res = await callAi(user, { messages, stream: false, response_format }, opts)
+  const choice = (await res.json().catch(() => null))?.choices?.[0]
+  if (!choice) throw new AiError('upstream_error', 'The AI answer broke off.')
+  if (choice.finish_reason === 'length') throw new AiError('answer_unusable', 'The AI answer was cut off at the limit of its length: ask for less, or allow more tokens.')
+  if (choice.message?.refusal) throw new AiError('answer_unusable', 'The model refused to answer.')
+  const answer = read(parseJson(choice.message?.content))
+  if (answer === null) throw new AiError('answer_unusable', `The AI answer is not a "${name}".`)
+  return answer
+}
+
+const parseJson = (text: unknown): unknown => {
+  try {
+    return typeof text === 'string' ? JSON.parse(text) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The one place that calls an AI service. Under the portal that is the portal's AI gateway, with the user's identity token: the
+ * portal chooses the model, holds the key and counts the use. Standalone it is your own OpenAI-compatible service (AI_BASE_URL,
+ * AI_API_KEY, AI_MODEL). Gives an answer that is ok, or throws `AiError`.
+ */
+async function callAi(user: AppUser, body: { messages: ChatMessage[]; stream: boolean; response_format?: object }, { maxTokens, signal }: Options): Promise<Response> {
+  const { url, key, own } = target(user)
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...own, ...body, max_completion_tokens: maxTokens }),
+      signal,
+      cache: 'no-store',
+    })
+  } catch {
+    throw new AiError('upstream_error', signal.aborted ? 'The AI call was cancelled.' : 'Could not reach the AI service.')
+  }
+  if (!res.ok) throw await toAiError(res, own !== undefined)
+  return res
 }
 
 /** The share of the user's AI credit still left under the portal, in percent; null in standalone mode or when it cannot be read (never throws). */
@@ -98,13 +148,14 @@ export async function getBalance(user: AppUser): Promise<{ leftPercent: number }
   }
 }
 
-type Target = { url: string; key: string; model?: string; standalone: boolean }
+/** `own`: what a service of one's own has to be told, standalone only. The portal decides these itself. */
+type Target = { url: string; key: string; own?: { model: string; reasoning_effort?: string } }
 
 function target(user: AppUser): Target {
   const mode = getMode()
   if (mode === 'portal') {
     if (!user.token) throw new AiError('unauthenticated', 'No identity token: pass the user from getUser() in this request.')
-    return { url: `${getPortalUrl()}/api/ai/v1/chat/completions`, key: user.token, standalone: false }
+    return { url: `${getPortalUrl()}/api/ai/v1/chat/completions`, key: user.token }
   }
   if (mode === 'misconfigured') throw new AiError('upstream_error', 'This app was built for the portal but PORTAL_URL is not set.')
 
@@ -112,12 +163,14 @@ function target(user: AppUser): Target {
   const missing = Object.keys(env).filter((k) => !env[k as keyof typeof env])
   if (missing.length) {
     throw new AiError(
-      'upstream_error',
+      'ai_not_configured',
       `Standalone mode needs ${missing.join(', ')} in the environment to call the AI: in .env.local for \`pnpm dev\`, ` +
         "or in the server's environment for `pnpm start` (`pnpm start` does not read .env.local).",
     )
   }
-  return { url: `${env.AI_BASE_URL!.replace(/\/+$/, '')}/chat/completions`, key: env.AI_API_KEY!, model: env.AI_MODEL, standalone: true }
+  const effort = process.env.AI_REASONING_EFFORT?.trim()
+  const own = { model: env.AI_MODEL!, ...(effort && { reasoning_effort: effort }) }
+  return { url: `${env.AI_BASE_URL!.replace(/\/+$/, '')}/chat/completions`, key: env.AI_API_KEY!, own }
 }
 
 /** Never copies the provider's own message: some providers repeat part of the key in it. */
