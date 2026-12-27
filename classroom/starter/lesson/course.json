@@ -1,0 +1,9 @@
+{
+  "views": [{
+    "key":"main",
+    "className":"garden",
+    "entry":"boot.mjs",
+    "markup":"<div id=\"app\" data-dd365-follow-language><header></header><div id=\"activity\"></div><div id=\"news\" class=\"sr-only\" role=\"status\"></div></div>",
+    "styles":["activity.css", "room/host.css"]
+  }]
+}

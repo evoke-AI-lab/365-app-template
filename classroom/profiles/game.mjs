@@ -1,0 +1,33 @@
+import {pair,words,task} from './author.mjs'
+export const profile = {
+  title:pair('小小送水員','Water Run'),subject:pair('運算思維 · 路線','Computational thinking · Routes'),
+  subjectKey:'stem',accent:'#1661ad',team:2,
+  description:pair('兩人合作規劃小徑，沿途灌溉兩株幼苗，再走回水井。','Plan a path together. Water two seedlings on the way to the well.'),
+  limit:pair('由左上角出發。每次走到相鄰一格，不能斜行、踏進石塊或重複走過的格子。經過兩株幼苗後才可到水井。','Start at the top left. Move one square at a time. No diagonals, rocks or revisits. Reach both seedlings before the well.'),
+  words:words({
+    seedling:['幼苗','Seedling'],well:['水井','Well'],rocks:['石塊','Rock'],start:['起點','Start'],floor:['小徑','Path'],
+    done:['灌溉完成！','Both watered!'],water:['已灌溉','Watered'],step:['步數','Moves'],tip:['點選相鄰的白色方格或幼苗。','Tap an adjacent white tile or seedling.'],
+    stuck:['前路不通。請退回一步。','No way through. Step back.'],path:['走過的格子','Route'],back:['退回一步','Step back'],rules:['不能斜行或重複走過的格子。','No diagonals or revisits.'],
+    garden:['菜圃地圖','Garden map'],here:['目前位置','Here'],row:['行','Row'],column:['列','Column'],
+  }),
+  tasks:[
+   task('W1',['兩株幼苗','Two seedlings'],
+    [['怎樣走才不會漏掉一株幼苗？','Can you reach both seedlings on your way to the well?'],
+     ['從左上角出發，走到兩株幼苗旁，再到右下角的水井。','Start at the top left. Visit both seedlings, then reach the well at the bottom right.'],
+     ['在哪一格轉彎最重要？請同伴按你的指示再走一次。','Which turn matters most? Ask your partner to replay your directions.']],
+    [['先用手指指出兩株幼苗，預測先後次序。','Point to both seedlings and predict their order.'],
+     ['一人說方向，另一人移動。遇到石塊時先說出要退到哪一步。','One calls moves and the other plays. At a rock, say how far to go back.'],
+     ['交換角色，只按同伴的口頭指示走一次。','Swap roles and follow only the spoken instructions.']],
+    ['能依次說出可重現的路線，並指出一個必需的轉彎。','Give a reproducible path and identify a necessary turn.'],
+    [['試一條路，指出一個轉彎。','Try one path. Name a turn.'],['兩人交替說方向及移動。','Swap between giving directions and moving.'],['先記錄兩條可行路線，再比較步數和轉彎。','Record two possible routes. Compare steps and turns.'],['到達水井便一定完成嗎？','Is arriving at the well enough?'],['如第一步走錯，最早何時能發現？','How early could a wrong first move be noticed?']]),
+   task('W2',['繞過石塊','Detour'],
+    [['走近水井一定比較快嗎？','Is moving towards the well always faster?'],
+     ['先找被石塊分隔的格子。灌溉兩株幼苗，再回到水井。','Locate the rocks. Visit both seedlings before returning to the well.'],
+     ['指出一次看似繞路但不可省略的移動。','Identify one detour you could not skip.']],
+    [['暫時遮住終點，請學生找必經的格子。','Cover the well and identify essential tiles.'],
+     ['讓學生先試最直接的路，再退回分岔口。','Try the most direct route, then return to the fork.'],
+     ['同伴驗證路線是否重複踏進某一格。','Have a partner check that no tile is visited twice.']],
+    ['能用障礙物和幼苗的位置解釋一次繞路。','Explain a detour using the positions of rocks and seedlings.'],
+    [['找出最容易被略過的幼苗。','Find the easier seedling to miss.'],['一人走，一人記下轉彎。','One plays, the other records turns.'],['先找路，再互換指示驗證。比較兩條路是否均能完成。','Find a route and exchange instructions to test alternatives.'],['退後一步能否改變選擇？','Does stepping back create a new choice?'],['說出不能直接走向終點的一個原因。','Give one reason to avoid the direct route.']]),
+  ],
+}

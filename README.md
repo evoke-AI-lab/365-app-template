@@ -20,6 +20,12 @@ App 有兩種執行方式：
 | 路徑 | `/` | `/<slug>`（`basePath`） |
 | 怎樣選 | 不設定 `PORTAL_URL` | 建置（build）和執行時都設定 `PORTAL_URL` |
 
+### 製作 DD365 課堂活動
+
+使用 Node.js 24 及下文的 pnpm 版本。在根目錄執行 `pnpm install --frozen-lockfile`，再用 `pnpm classroom lab ../garden-lab` 建立一個可操作的新課堂。可選 `lab` 探究、`game` 遊戲、`studio` 創作或 `tool` 個人工具。四種共用教案、派題、儲存和回應 PDF。原有示範仍然可用。
+
+[查看四種實際畫面、試教步驟和開發指引](classroom/README.md)
+
 ### 一、在本機跑起來
 
 需要 Node.js 24 和 pnpm 10。
@@ -229,6 +235,12 @@ An app runs in one of two modes:
 | AI | Your own AI service and key | 365's AI gateway; the app holds no key |
 | Paths | `/` | `/<slug>` (`basePath`) |
 | How to choose | Do not set `PORTAL_URL` | Set `PORTAL_URL` when you build and when you run |
+
+### Build a DD365 classroom activity
+
+After `pnpm install --frozen-lockfile`, run `pnpm classroom lab ../garden-lab` to make a new sibling project. Choose `lab`, `game`, `studio` or `tool`. Each includes a working example, lesson plans, assignments, local saving and PDF responses. The original demo remains available.
+
+[See the four examples, classroom walkthrough and authoring guide](classroom/README.md#english)
 
 ### 1. Run it on your machine
 

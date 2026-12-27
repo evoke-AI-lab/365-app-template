@@ -1,0 +1,19 @@
+import {expect,it} from 'vitest'
+it('keeps the full fence length and includes both rotations',async()=>{
+ const file='../lesson/profile.mjs'
+ const {initial,change,area,valid}=await import(file)
+ for(const [i,half] of [8,10].entries()){
+   const s=initial(i)
+   for(let n=0;n<10;n++)change(s,'minus',{i})
+   expect(s.width).toBe(1)
+   for(let w=1;w<half;w++){
+     expect(valid(s,i)).toBe(true)
+     expect(s.width).toBe(w)
+     expect(area(w,i)).toBe(w*(half-w))
+     expect(area(w,i)).toBe(area(half-w,i))
+     change(s,'plus',{i})
+   }
+   expect(s.width).toBe(half-1)
+   expect(valid({...s,width:half},i)).toBe(false)
+ }
+})
