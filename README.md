@@ -6,7 +6,7 @@
 
 ## 中文
 
-一個很輕的 Next.js 16 起點，用來寫可以放進 365 的 App，也可以抄走之後自己託管。裏面有：`getUser()`（取得現在的用戶）、`streamChat()`（呼叫 AI，逐字回應）、共用外殼、一個示範頁，以及 `365.json`（App 的自我介紹）。沒有資料庫，沒有登入程式，repo 裏沒有任何 key。
+一個很輕的 Next.js 16 起點，用來寫可以放進 365 的 App，也可以抄走之後自己託管。裏面有：`getUser()`（取得現在的用戶）、`streamChat()` 和 `chatJson()`（呼叫 AI）、共用外殼、一個示範頁，以及 `365.json`（App 的自我介紹）。沒有資料庫，沒有登入程式，repo 裏沒有任何 key。
 
 **365 是甚麼？** 365（<https://starling-365.azurewebsites.net>）是 StarlingMind 的入口網站，放的是給學校用的免費開源 App。它暫時只列出 StarlingMind 自己的 App，所以第二節只適合自己營運入口網站的人，或與 StarlingMind 合作的人。入口網站本身的程式碼並不公開：這個 repo 只有 App 的 template，不能用來架設入口網站。其他人可以取用程式碼，獨立執行自己的 App（第一和第三節）。
 
@@ -45,16 +45,7 @@ App 有兩種執行方式：
    cp .env.example .env.local
    ```
 
-5. 用文字編輯器打開 `.env.local`，把這三行前面的 `#` 刪去，填上你自己的 AI 服務（任何與 OpenAI 相容的服務都可以；三項都要填，沒有預設的服務）。下面是格式範例，值是假的：
-
-   ```
-   AI_BASE_URL=https://api.example.com/v1
-   AI_API_KEY=你的-key
-   AI_MODEL=模型名稱
-   ```
-
-   `AI_BASE_URL` 是服務的 `/v1` 網址，App 會自己加上 `/chat/completions`。
-
+5. 用文字編輯器打開 `.env.local`，在 `AI_API_KEY=` 後面貼上你自己的 OpenAI key。其他幾行已經填好；想用另一個與 OpenAI 相容的服務，檔案裏的說明會告訴你怎樣改。這個檔案不會進入 git，key 只可以放在這裏。
 6. 啟動：
 
    ```bash
@@ -63,18 +54,34 @@ App 有兩種執行方式：
 
 7. 在瀏覽器打開 <http://localhost:3651>。App 用你瀏覽器的語言顯示：中文或英文，兩者都不是就用中文。輸入一段文字，按「傳送」（英文版是「Send」），AI 會逐字回應。不用登入。
 
-如果沒有填齊三項，頁面仍然會打開，但按「傳送」只會顯示「出現問題，請再試一次。」；終端機會說明缺了哪一項。
+如果沒有填 key，頁面仍然會打開，但按「傳送」只會顯示「這裏尚未開通 AI。」；終端機會說明缺了哪一項。
 
 接着改的地方：
 
 - `app/page.tsx`（和 `app/DemoForm.tsx`）是示範頁，換成你自己的 App，同時刪去示範頁的測試 `app/page.test.ts`。其他測試不依賴示範頁，也不依賴 `365.json` 裏的 slug。
 - `365.json` 的其他欄位是 App 在 365 的自我介紹（見下一節）。
 - `lib/i18n.ts` 是所有畫面文字，每個字串都要有 `zh-HK` 和 `en`。
-- 在伺服器端呼叫 AI：`streamChat(user, messages)`（`lib/ai.ts`）回傳一個文字串流，用法見 `app/api/chat/route.ts`。出錯時會拋出 `AiError`，帶有 `credit_exhausted`、`rate_limited`、`ai_paused`、`usage_unavailable` 等 `code`。
-- App 不用 AI：把 `365.json` 的 `usesAi` 設為 `false`，並刪去 `app/api/chat/`。
-- `pnpm test` 執行測試。
+- 要用 AI，見下面「AI 怎樣運作」。App 不用 AI：把 `365.json` 的 `usesAi` 設為 `false`，並刪去 `app/api/chat/`。
+- `pnpm test` 執行測試。其中 `rules.test.ts` 檢查 AI 只經 `lib/ai.ts`、`usesAi` 正確、repo 沒有 key，以及套件版本固定。
+
+**用 AI 工具寫程式？** 規則全部在 `AGENTS.md`：怎樣由 template 開始、AI、`.env`、git、套件和介面設計。Claude Code（`CLAUDE.md`）和 Cursor（`.cursor/rules/365-app.mdc`）都會讀到同一份，所以只需要改 `AGENTS.md`。
 
 **盡量不用伺服器。** StarlingMind 的共用主機會檢查每個 App：只有一頁，頁面除了用戶名稱之外人人相同，又沒有自己的 API（健康檢查除外）、Server Action 和 AI，就直接由檔案提供，同時打開的人數沒有上限。其他 App 要有自己的程序，打開時要等它啟動。所以計算和互動放在瀏覽器裏做，各個步驟放在同一頁，頁面不要在伺服器端讀取網址參數、cookie、日期或別處的資料；這些都可以在瀏覽器裏讀。圖片用 WebP，每張不超過 1 MB，整個 App 不超過 5 MB。
+
+### AI 怎樣運作
+
+瀏覽器呼叫 App 自己的 route，route 呼叫 `lib/ai.ts`，再由它呼叫 AI。整個 App 只有這一條路：
+
+| | 365 模式 | 獨立模式 |
+|---|---|---|
+| 去哪裏 | 365 的 AI 閘口，再去 OpenAI | `AI_BASE_URL` |
+| key | App 沒有 key，`lib/ai.ts` 送出用戶的憑證 | 你自己的 `AI_API_KEY` |
+| 模型 | 由 365 決定 | `AI_MODEL` |
+| 用量 | 365 按 OpenAI 回報的 token 計算，記在用戶和 App 名下，由用戶的 AI 額度扣除 | 只有你的 AI 服務知道 |
+
+所以在 365 之下，App 不用計算、儲存或顯示用量：頂部會顯示用戶還剩百分之幾，詳情在 365 的「額度和用量」頁。不經 `lib/ai.ts` 的呼叫（例如加入 OpenAI 的 SDK）不會被計算，所以不可以這樣做。
+
+要用的只有五件：`aiRoute()` 建立 route，裏面用 `streamChat()` 取得文字，或用 `chatJson()` 按 JSON schema 取得資料（例如一份測驗）；在瀏覽器用 `useAnswer()` 顯示答案，用 `<AiNotice>` 說明為甚麼沒有答案。例子見 `app/api/chat/route.ts` 和 `app/DemoForm.tsx`，規則見 `AGENTS.md` 的「AI」。
 
 ### 二、放進 365
 
@@ -159,7 +166,7 @@ App 有兩種執行方式：
 
 ### 三、抄走之後自己託管
 
-獨立模式只需要三個環境變數：`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`，對象是任何與 OpenAI 相容的服務。不要設定 `PORTAL_URL`。
+獨立模式需要三個環境變數：`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`，對象是任何與 OpenAI 相容的服務；`AI_REASONING_EFFORT` 可不填，說明見 `.env.example`。不要設定 `PORTAL_URL`。
 
 ```bash
 pnpm install
@@ -209,7 +216,7 @@ AI_BASE_URL=https://api.example.com/v1 AI_API_KEY=你的-key AI_MODEL=模型名�
 
 ## English
 
-A very light Next.js 16 starter for apps that live in 365, and that you can also copy away and host yourself. It contains `getUser()` (the current user), `streamChat()` (call the AI, answer as it is written), a shared shell, a demo page and `365.json` (the app's introduction). There is no database, no login code and no key in the repo.
+A very light Next.js 16 starter for apps that live in 365, and that you can also copy away and host yourself. It contains `getUser()` (the current user), `streamChat()` and `chatJson()` (call the AI), a shared shell, a demo page and `365.json` (the app's introduction). There is no database, no login code and no key in the repo.
 
 **What is 365?** 365 (<https://starling-365.azurewebsites.net>) is StarlingMind's portal of free, open source apps for schools. For now it lists only StarlingMind's own apps, so part 2 is for people who run a portal themselves or work with StarlingMind. The portal's own code is not public: this repo holds only the template for an app, and you cannot set up a portal from it. Everyone else can take the code and run their app on its own (parts 1 and 3).
 
@@ -248,16 +255,7 @@ You need Node.js 24 and pnpm 10.
    cp .env.example .env.local
    ```
 
-5. Open `.env.local` in a text editor, remove the `#` in front of these three lines and fill in your own AI service (any OpenAI-compatible service works; all three are required and there is no default service). This is the format, with made-up values:
-
-   ```
-   AI_BASE_URL=https://api.example.com/v1
-   AI_API_KEY=your-key
-   AI_MODEL=model-name
-   ```
-
-   `AI_BASE_URL` is the service's `/v1` address; the app adds `/chat/completions` itself.
-
+5. Open `.env.local` in a text editor and paste your own OpenAI key after `AI_API_KEY=`. The other lines are filled in already; for another OpenAI-compatible service, the comments in the file say what to change. This file never goes into git, and it is the only place for the key.
 6. Start it:
 
    ```bash
@@ -266,18 +264,34 @@ You need Node.js 24 and pnpm 10.
 
 7. Open <http://localhost:3651> in a browser. The app is in your browser's language: English or Chinese, and Chinese when it is neither. Type something and press "Send" (「傳送」 in Chinese); the AI answers as it writes. No login.
 
-If the three values are not all set, the page still opens, but "Send" only shows "Something went wrong. Please try again."; the terminal says which one is missing.
+Without the key, the page still opens, but "Send" only shows "AI is not switched on here yet."; the terminal says what is missing.
 
 What to change next:
 
 - `app/page.tsx` (with `app/DemoForm.tsx`) is the demo page. Replace it with your own app and delete the demo's tests, `app/page.test.ts`, with it. The other tests depend neither on the demo page nor on the slug in `365.json`.
 - The other fields of `365.json` introduce the app in 365 (see the next part).
 - `lib/i18n.ts` holds every string on screen; each one needs `zh-HK` and `en`.
-- To call the AI on the server: `streamChat(user, messages)` (`lib/ai.ts`) returns a text stream; see `app/api/chat/route.ts`. Failures throw `AiError`, whose `code` is `credit_exhausted`, `rate_limited`, `ai_paused`, `usage_unavailable` and so on.
-- An app without AI: set `usesAi` to `false` in `365.json`, and delete `app/api/chat/`.
-- `pnpm test` runs the tests.
+- To use AI, see "How AI works" below. An app without AI: set `usesAi` to `false` in `365.json`, and delete `app/api/chat/`.
+- `pnpm test` runs the tests. Among them, `rules.test.ts` checks that AI goes through `lib/ai.ts` only, that `usesAi` is right, that the repo holds no key, and that packages have exact versions.
+
+**Do you write code with an AI tool?** All the rules are in `AGENTS.md`: how to start from the template, AI, `.env`, git, packages, and the look. Claude Code (`CLAUDE.md`) and Cursor (`.cursor/rules/365-app.mdc`) are both led to it, so `AGENTS.md` is the only one to change.
 
 **Do without a server where you can.** StarlingMind's shared host looks at each app. When it has one page, the same for everybody but for the user's name, and no API of its own (besides the health check), no Server Action and no AI, it is answered from files, and any number of people can open it at once. Any other app needs a process of its own, which has to start first. So calculate and react in the browser, show the steps of a task on one page, and do not read the address's parameters, cookies, the date or data from elsewhere on the server: the browser can read all of these. Use WebP for pictures, at most 1 MB each and 5 MB for the whole app.
+
+### How AI works
+
+The browser calls a route of the app, the route calls `lib/ai.ts`, and that calls the AI. An app has only this one way:
+
+| | 365 mode | Standalone |
+|---|---|---|
+| Goes to | 365's AI gateway, and from there to OpenAI | `AI_BASE_URL` |
+| Key | The app has none; `lib/ai.ts` sends the user's identity token | Your own `AI_API_KEY` |
+| Model | 365 decides | `AI_MODEL` |
+| Use | 365 counts it by the tokens that OpenAI reports, for that user and app, and takes it from the user's AI credit | Only your AI service knows |
+
+So under 365 an app does not count, store or show use: the bar on top shows what percentage the user has left, and 365's "Credit and usage" page the rest. A call that goes past `lib/ai.ts` (with OpenAI's SDK, for example) is not counted, so do not make one.
+
+There are only five things to use: `aiRoute()` makes the route, and in it `streamChat()` gets a text, or `chatJson()` gets data in the shape of a JSON schema (a quiz, for example); in the browser `useAnswer()` shows the answer, and `<AiNotice>` says why there is none. See `app/api/chat/route.ts` and `app/DemoForm.tsx` for an example, and "AI" in `AGENTS.md` for the rules.
 
 ### 2. Put it into 365
 
@@ -362,7 +376,7 @@ Opened directly, <http://localhost:3651/demo> has no identity token signed by th
 
 ### 3. Host it yourself
 
-Standalone mode needs only three environment variables: `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL`, pointing at any OpenAI-compatible service. Do not set `PORTAL_URL`.
+Standalone mode needs three environment variables: `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL`, pointing at any OpenAI-compatible service. `AI_REASONING_EFFORT` is optional; `.env.example` says when you need it. Do not set `PORTAL_URL`.
 
 ```bash
 pnpm install
