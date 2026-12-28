@@ -107,9 +107,12 @@ App 有兩種執行方式：
    | `licence` | 授權，例如 `MIT`。 |
    | `repoUrl` | 這個 App 的 GitHub 網址，形式是 `https://github.com/<owner>/<repo>`。頁尾的「在 GitHub 查看原始碼」和額度用完時的「複製這個 App」都連結到這裏。 |
    | `author` | 作者名稱（可不填）。 |
-   | `screenshots` | 截圖網址的陣列，每個都是 `https://` 開頭，最多 10 個，可以是空陣列。 |
+   | `screenshots` | 截圖網址的陣列，最多 10 個，可以是空陣列。每個都是這個 repo 內一個檔案的網址（見下文）。 |
+   | `languages` | App 本身的內容用甚麼語言（可不填）：`zh`、`en`，或兩個都寫。目錄會把它顯示成標籤，訪客也可以按它篩選。入口網站介紹 App 的那一頁永遠是中英文都有，與這一欄無關。 |
 
-   另外可以加 `icon`（`https://` 開頭的圖示網址，可不填）。
+   另外可以加 `icon`（圖示網址，可不填），同樣是這個 repo 內一個檔案的網址。
+
+   **圖片要放在 repo 內。** App 是開源的，所以圖示和截圖都是這個 repo 內的檔案，例如放在 `catalogue/`，複製 App 的人才會一併得到。`365.json` 寫的是 GitHub 直接送出檔案的網址：`https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/icon.png`。不要用其他網站或儲存空間的網址；入口網站的管理頁會標示不在 repo 內的圖片。
 
 2. **把程式碼放到 GitHub 的公開 repo，`365.json` 在預設 branch 上。** 入口網站從那裏讀 `365.json`，上架也要求是公開 repo。
 
@@ -324,9 +327,12 @@ There are only five things to use: `aiRoute()` makes the route, and in it `strea
    | `licence` | The licence, for example `MIT`. |
    | `repoUrl` | This app's GitHub address, in the form `https://github.com/<owner>/<repo>`. The footer link "View the source on GitHub" and the "copy this app" link shown when credit runs out both go there. |
    | `author` | The author's name (optional). |
-   | `screenshots` | An array of screenshot addresses, each starting with `https://`, at most 10; it may be empty. |
+   | `screenshots` | An array of screenshot addresses, at most 10; it may be empty. Each is the address of a file in this repository (see below). |
+   | `languages` | The languages of the app's own content (optional): `zh`, `en`, or both. The directory shows them as tags, and visitors can filter by them. The portal's own page about the app is always in both languages, whatever this says. |
 
-   You can also add `icon` (an `https://` address of an icon, optional).
+   You can also add `icon` (the address of an icon, optional), which is a file in this repository as well.
+
+   **Pictures go into the repository.** The app is open source, so its icon and its screenshots are files in this repository, for example under `catalogue/`: whoever copies the app then has them too. `365.json` names them by the address from which GitHub serves the file itself: `https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/icon.png`. Do not use an address of another site or of a storage service; the portal's admin pages mark a picture that is not in the repository.
 
 2. **Put the code in a public GitHub repo, with `365.json` on the default branch.** The portal reads `365.json` from there, and publishing needs a public repo.
 

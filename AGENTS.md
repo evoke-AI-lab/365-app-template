@@ -176,6 +176,9 @@ when living under 365".
   spoken Cantonese. A change to `README.md` goes into both languages.
 - **The `slug` in `365.json` cannot change** once the app is registered at the portal.
 - **Without AI, do without a server too** if you can (`README.md`, "Do without a server where you can").
+- **The pictures that `365.json` names are files in this repository:** `icon` and `screenshots` are addresses of the form
+  `https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/…`, never of another site or of a storage service. The app
+  is open source, and a copy of it must have its pictures too. The portal marks a picture that is elsewhere.
 
 ## Done means
 
