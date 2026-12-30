@@ -23,10 +23,13 @@ export async function* readVideo(file: Blob, label: string): AsyncGenerator<Piec
   const address = URL.createObjectURL(file)
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' })
   try {
-    await until(video, 'loadeddata', () => (video.src = address))
+    await until(video, 'loadeddata', () => {
+      video.src = address
+      // An iPhone loads nothing of a video that nobody plays, and Safari has no picture of one that never played.
+      video.play().catch(() => {})
+    })
+    video.pause()
     if (video.videoWidth === 0) throw new FileProblem('video')
-    // Safari shows no picture of a video that has never played.
-    await video.play().then(() => video.pause(), () => {})
     // What a browser recorded itself does not say how long it is, until somebody asks for its end.
     if (video.duration === Infinity) await until(video, 'seeked', () => (video.currentTime = Number.MAX_SAFE_INTEGER))
     const { duration, videoWidth: width, videoHeight: height } = video

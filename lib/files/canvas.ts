@@ -12,7 +12,7 @@ const QUALITIES = [0.8, 0.7, 0.6, 0.5]
  * as where it was taken.
  */
 export async function jpegOf(size: Size, draw: (context: CanvasRenderingContext2D) => unknown): Promise<Picture> {
-  for (let scale = 1; scale > 0.1; scale *= 0.75) {
+  for (let scale = 1; scale > 0.1; scale *= 0.85) {
     const smaller = scaled(size, scale)
     const canvas = Object.assign(document.createElement('canvas'), smaller)
     try {
