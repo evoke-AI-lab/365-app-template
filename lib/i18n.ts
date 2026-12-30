@@ -80,7 +80,7 @@ const en: Record<Key, string> = {
   chooseFiles: 'Choose files',
   chooseFolder: 'Choose a folder',
   dropFiles: 'You can also drop files or a folder here.',
-  filesChosen: '{count} files chosen. The AI knows them by their numbers, and by name only if you write the name in your question.',
+  filesChosen: 'Files chosen: {count}. The AI knows them by their numbers, and by name only if you write the name in your question.',
   removeFile: 'Remove {name}',
   removeAllFiles: 'Remove all',
   readingFiles: 'Reading file {file} of {files}.',
