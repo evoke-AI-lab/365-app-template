@@ -96,7 +96,7 @@ describe('a route that takes files', () => {
   const read = ({ topic }: Record<string, unknown>) => (typeof topic === 'string' ? topic : null)
   const ask = (route: typeof POST, body: object) =>
     route(new Request('http://localhost:3651/api/quiz', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }))
-  const withFiles = aiRoute({ read, question: (topic) => `Make a quiz on ${topic}`, answer })
+  const quiz = aiRoute({ read, question: (topic) => `Make a quiz on ${topic}`, answer })
   beforeEach(() => streamChat.mockReset().mockImplementation(async () => new Response('notes').body!))
 
   it('gives them to `answer`, checked, and never as a part of the input', async () => {
@@ -108,7 +108,7 @@ describe('a route that takes files', () => {
   })
 
   it('takes notes on one part of them by itself: the question goes along, and `answer` is not asked', async () => {
-    const res = await ask(withFiles, { topic: '分數', attached: { step: 'notes', parts } })
+    const res = await ask(quiz, { topic: '分數', attached: { step: 'notes', parts } })
     expect(await res.text()).toBe('notes')
     const [calledUser, messages, options] = streamChat.mock.calls[0]
     expect(calledUser).toBe(user)
@@ -118,8 +118,8 @@ describe('a route that takes files', () => {
   })
 
   it('refuses files that are something else, and any file when the route takes none', async () => {
-    expect((await ask(withFiles, { topic: '分數', attached: { step: 'answer', parts: [{ type: 'image_url', image_url: { url: 'https://example.com/a.png', detail: 'high' } }] } })).status).toBe(400)
-    expect((await ask(withFiles, { topic: '分數', attached: 'all' })).status).toBe(400)
+    expect((await ask(quiz, { topic: '分數', attached: { step: 'answer', parts: [{ type: 'image_url', image_url: { url: 'https://example.com/a.png', detail: 'high' } }] } })).status).toBe(400)
+    expect((await ask(quiz, { topic: '分數', attached: 'all' })).status).toBe(400)
     expect((await ask(POST, { topic: '分數', attached: { step: 'answer', parts } })).status).toBe(400)
     expect(answer).not.toHaveBeenCalled()
   })
