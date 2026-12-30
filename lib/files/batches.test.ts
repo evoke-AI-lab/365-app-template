@@ -7,9 +7,9 @@ async function* from(pieces: Piece[]) {
   yield* pieces
 }
 async function batches(pieces: Piece[]): Promise<ContentPart[][]> {
-  const found: ContentPart[][] = []
-  for await (const batch of inBatches(from(pieces))) found.push(batch)
-  return found
+  const found = await Array.fromAsync(inBatches(from(pieces)))
+  expect(found.map(({ isLast }) => isLast)).toEqual([...found.slice(1).map(() => false), true])
+  return found.map(({ parts }) => parts)
 }
 const picture = (n: number, detail: 'high' | 'original' = 'high', bytes = 100) => ({ label: `File ${n}`, picture: { url: 'x'.repeat(bytes), detail } })
 const texts = (batch: ContentPart[]) => batch.flatMap((p) => (p.type === 'text' ? [p.text] : []))
@@ -19,7 +19,7 @@ describe('inBatches', () => {
     expect(await batches([{ label: 'File 1', text: 'hello' }, picture(2, 'original')])).toEqual([
       [{ type: 'text', text: 'File 1:\nhello' }, { type: 'text', text: 'File 2' }, { type: 'image_url', image_url: { url: 'x'.repeat(100), detail: 'original' } }],
     ])
-    expect(await batches([])).toEqual([])
+    expect(await batches([])).toEqual([[]])
   })
 
   it('begins a new one before a request could cost too much, or be too large, and loses and repeats nothing', async () => {
@@ -57,7 +57,10 @@ describe('inBatches', () => {
     async function* many() {
       for (;;) yield picture(++read, 'original')
     }
-    await inBatches(many()).next()
+    const batch = inBatches(many(), () => read === 9)
+    await batch.next()
     expect(read).toBe(7)
+    expect((await batch.next()).done).toBe(true) // somebody pressed Stop: it goes no further than the piece it was at
+    expect(read).toBe(9)
   })
 })

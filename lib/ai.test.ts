@@ -192,6 +192,18 @@ describe('streamChat', () => {
     await expect(streamChat(localUser, hello, limits)).rejects.toMatchObject({ code: 'upstream_error' })
   })
 
+  it('standalone: what is too much for the model, or for a minute of the account, is request_too_large, so that files go in smaller parts', async () => {
+    standaloneMode()
+    for (const [status, error] of [
+      [413, {}],
+      [400, { code: 'context_length_exceeded' }],
+      [429, { code: 'rate_limit_exceeded', message: 'Request too large for mock-1 on tokens per min (TPM): Limit 200000, Requested 250000.' }],
+    ] as const) {
+      fetchMock.mockResolvedValueOnce(Response.json({ error }, { status }))
+      await expect(streamChat(localUser, hello, limits), String(status)).rejects.toMatchObject({ code: 'request_too_large', status: 413 })
+    }
+  })
+
   it('standalone without a key throws an error that names AI_API_KEY', async () => {
     standaloneMode({ AI_API_KEY: '' })
     const err = await streamChat(localUser, hello, limits).catch((e) => e)

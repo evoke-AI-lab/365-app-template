@@ -1,8 +1,11 @@
-/** What comes next in an XML text. `name` is without its prefix (`w:p` is `p`), and the names of `attributes` are whole. */
+/**
+ * What comes next in an XML text. `name` is without its prefix (`w:p` is `p`), and the names of
+ * `attributes` are whole. `<w:p/>` opens and closes, and `inside` is the name of what stands around a text.
+ */
 export type XmlToken =
-  | { kind: 'open'; name: string; attributes: Record<string, string>; isEmpty: boolean }
+  | { kind: 'open'; name: string; attributes: Record<string, string> }
   | { kind: 'close'; name: string }
-  | { kind: 'text'; text: string }
+  | { kind: 'text'; text: string; inside: string }
 
 const TOKEN = /<!--[^]*?-->|<!\[CDATA\[([^]*?)\]\]>|<[?!][^>]*>|<\/([^\s>]+)\s*>|<([^\s/>]+)((?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g
 const ATTRIBUTE = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
@@ -20,12 +23,16 @@ function unescaped(s: string): string {
 
 /** The tokens of the XML in an Office file, which a program wrote. Not for other XML: it checks nothing, and knows no DTD. */
 export function* tokensOf(xml: string): Generator<XmlToken> {
+  const open: string[] = []
   for (const [, cdata, closed, opened, attributes, slash, text] of xml.matchAll(TOKEN)) {
     if (opened) {
       const found = [...attributes.matchAll(ATTRIBUTE)].map(([, name, double, single]) => [name, unescaped(double ?? single)])
-      yield { kind: 'open', name: local(opened), attributes: Object.fromEntries(found), isEmpty: slash === '/' }
-    } else if (closed) yield { kind: 'close', name: local(closed) }
-    else if (cdata) yield { kind: 'text', text: cdata }
-    else if (text) yield { kind: 'text', text: unescaped(text) }
+      yield { kind: 'open', name: local(opened), attributes: Object.fromEntries(found) }
+      if (slash) yield { kind: 'close', name: local(opened) }
+      else open.push(local(opened))
+    } else if (closed) {
+      open.pop()
+      yield { kind: 'close', name: local(closed) }
+    } else if (cdata || text) yield { kind: 'text', text: cdata || unescaped(text), inside: open.at(-1) ?? '' }
   }
 }

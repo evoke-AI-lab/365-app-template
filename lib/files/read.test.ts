@@ -37,8 +37,8 @@ describe('readFiles', () => {
 
 describe('labelOf', () => {
   it('has the name of a file only when the visitor wrote it in the question', () => {
-    expect(labelOf(2, '1A/Budget 2027.xlsx', 'Add up budget 2027, please')).toBe('File 2 (Budget 2027.xlsx)')
-    expect(labelOf(2, '1A/Budget 2027.xlsx', 'Add up the second file of 1A')).toBe('File 2')
+    expect(labelOf(2, 'Budget 2027.xlsx', 'Add up budget 2027, please')).toBe('File 2 (Budget 2027.xlsx)')
+    expect(labelOf(2, 'Budget 2027.xlsx', 'Add up the second file')).toBe('File 2')
     expect(labelOf(3, 'a.txt', 'Is this a poem?')).toBe('File 3')
   })
 })

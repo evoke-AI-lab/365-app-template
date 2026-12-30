@@ -6,23 +6,24 @@ import { tokensOf } from './xml'
 export interface OfficePackage {
   /** The XML of a part; empty when there is none, for the many parts that a file need not have. */
   xml(path: string): string
+  /** A picture is unpacked when somebody asks for it: a presentation may have hundreds. */
   bytes(path: string): Uint8Array<ArrayBuffer> | undefined
   /** The parts that `path` names, by the ids that its XML uses. What is on the web is not one. */
   named(path: string): Map<string, string>
 }
 
-/** Throws `FileProblem` when it is no such file. Only what is read is unpacked: a film in a presentation is not. */
+/** Throws `FileProblem` when it is no such file. */
 export function openOffice(file: Uint8Array): OfficePackage {
   let parts: Record<string, Uint8Array>
   try {
-    parts = unzipSync(file, { filter: ({ name }) => /\.(xml|rels|png|jpe?g|jfif|gif|bmp|webp|tiff?|emf|wmf)$/i.test(name) })
+    parts = unzipSync(file, { filter: ({ name }) => /\.(xml|rels)$/i.test(name) })
   } catch {
     throw new FileProblem('damaged')
   }
   const xml = (path: string) => (parts[path] ? strFromU8(parts[path]) : '')
   return {
     xml,
-    bytes: (path) => parts[path] as Uint8Array<ArrayBuffer> | undefined,
+    bytes: (path) => unzipSync(file, { filter: ({ name }) => name === path })[path] as Uint8Array<ArrayBuffer> | undefined,
     named(path) {
       const [, folder, name] = /^(.*\/)?([^/]+)$/.exec(path)!
       const found = new Map<string, string>()

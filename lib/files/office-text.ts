@@ -17,7 +17,6 @@ export function contentsOf(file: OfficePackage, path: string): Content[] {
   const contents: Content[] = []
   let text = ''
   let cells = 0
-  let isText = false
   let hidden = 0
   const flush = () => {
     if (text.trim()) contents.push({ text: text.trim() })
@@ -26,18 +25,16 @@ export function contentsOf(file: OfficePackage, path: string): Content[] {
 
   for (const token of tokensOf(file.xml(path))) {
     if (token.kind === 'text') {
-      if (isText && !hidden) text += token.text
+      if (token.inside === 't' && !hidden) text += token.text
       continue
     }
     if (NOT_SHOWN.has(token.name)) {
-      if (token.kind === 'close') hidden--
-      else if (!token.isEmpty) hidden++
+      hidden += token.kind === 'open' ? 1 : -1
       continue
     }
     if (hidden) continue
     if (token.kind === 'close') {
-      if (token.name === 't') isText = false
-      else if (token.name === 'p') text += cells ? ' ' : '\n'
+      if (token.name === 'p') text += cells ? ' ' : '\n'
       else if (token.name === 'tr') text += '\n'
       else if (token.name === 'tc') {
         cells--
@@ -45,11 +42,10 @@ export function contentsOf(file: OfficePackage, path: string): Content[] {
       }
       continue
     }
-    const { name, attributes, isEmpty } = token
-    if (name === 't') isText = !isEmpty
-    else if (name === 'tab') text += '\t'
+    const { name, attributes } = token
+    if (name === 'tab') text += '\t'
     else if (name === 'br' || name === 'cr') text += '\n'
-    else if (name === 'tc') cells += isEmpty ? 0 : 1
+    else if (name === 'tc') cells++
     else if (name === 'pStyle' && HEADING.test(attributes['w:val'] ?? '')) text += `${'#'.repeat(Number(attributes['w:val'].at(-1)))} `
     else if (name === 'blip' || name === 'imagedata') {
       const picture = named.get(attributes['r:embed'] ?? attributes['r:id'] ?? '')
@@ -69,14 +65,10 @@ export function contentsOf(file: OfficePackage, path: string): Content[] {
 function chartText(xml: string): string {
   let line: string[] = []
   const lines: string[][] = [line]
-  let isText = false
   for (const token of tokensOf(xml)) {
-    if (token.kind === 'text') {
-      if (isText && token.text.trim()) line.push(token.text.trim())
-    } else {
-      if (token.name === 'v' || token.name === 't') isText = token.kind === 'open' && !token.isEmpty
+    if (token.kind !== 'text') {
       if (token.name === 'ser') lines.push((line = []))
-    }
+    } else if ((token.inside === 'v' || token.inside === 't') && token.text.trim()) line.push(token.text.trim())
   }
   return lines.filter((l) => l.length > 0).map((l) => l.join(' | ')).join('\n')
 }

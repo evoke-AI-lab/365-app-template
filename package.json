@@ -8,8 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node scripts/pdfjs.mjs && next dev -p 3651",
-    "build": "node scripts/pdfjs.mjs && next build",
+    "dev": "next dev -p 3651",
+    "build": "next build",
     "start": "node scripts/start.mjs",
     "test": "vitest run",
     "setup:deploy": "node scripts/setup-deploy.mjs",

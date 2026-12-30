@@ -1,6 +1,6 @@
 import type * as PdfJs from 'pdfjs-dist'
 import { jpegOf } from './canvas'
-import { detailFor, pageSize, scaled, wholeSize } from './picture-size'
+import { pageSize, scaled, wholeSize } from './picture-size'
 import { FileProblem, type Piece } from './types'
 
 /** Where scripts/pdfjs.mjs puts PDF.js, its fonts and its decoders, when the app uses AI. Only a visitor with a PDF loads them. */
@@ -10,26 +10,11 @@ const POINTS = 72, SCAN_DPI = 300
 /** A page with fewer characters than this is a scan, or a drawing: then only its picture says what is on it. */
 const LEAST_TEXT = 200
 
-let loading: Promise<typeof PdfJs> | null = null
-
-function pdfJs(): Promise<typeof PdfJs> {
-  loading ??= import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${PDFJS}pdf.min.mjs`).then(
-    (pdfjs: typeof PdfJs) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS}pdf.worker.min.mjs`
-      return pdfjs
-    },
-    (e) => {
-      loading = null // the next file tries again
-      throw e
-    },
-  )
-  return loading
-}
-
 /** Each page of a PDF as a picture and with its text, one after the other. Throws `FileProblem`. */
 export async function* readPdf(file: Blob, label: string): AsyncGenerator<Piece> {
-  const { getDocument } = await pdfJs()
-  const task = getDocument({
+  const pdfjs: typeof PdfJs = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${PDFJS}pdf.min.mjs`)
+  pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS}pdf.worker.min.mjs`
+  const task = pdfjs.getDocument({
     data: await file.arrayBuffer(),
     cMapUrl: `${PDFJS}cmaps/`,
     standardFontDataUrl: `${PDFJS}standard_fonts/`,
@@ -53,11 +38,10 @@ async function readPage(page: PdfJs.PDFPageProxy, label: string): Promise<Piece>
   const text = textOf((await page.getTextContent()).items)
   const paper = page.getViewport({ scale: 1 })
   const scan = scaled(paper, SCAN_DPI / POINTS)
-  const { url, size } = await jpegOf(text.length < LEAST_TEXT ? wholeSize(scan) : pageSize(scan), async (canvas, _, { width }) => {
-    await page.render({ canvas, viewport: page.getViewport({ scale: width / paper.width }) }).promise
-  })
+  const picture = await jpegOf(text.length < LEAST_TEXT ? wholeSize(scan) : pageSize(scan), ({ canvas }) =>
+    page.render({ canvas, viewport: page.getViewport({ scale: canvas.width / paper.width }) }).promise)
   page.cleanup()
-  return { label, ...(text && { text }), picture: { url, detail: detailFor(size) } }
+  return { label, ...(text && { text }), picture }
 }
 
 /** The text of a page in the order in which the PDF has it. */

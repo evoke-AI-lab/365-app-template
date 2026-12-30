@@ -1,7 +1,9 @@
+import type { Picture } from './types'
+
 /** OpenAI reads a picture in squares of 32 pixels ("patches"), and refuses one of more than this many. */
-const MOST_PATCHES = 30_000
+export const MOST_PATCHES = 30_000
 /** Up to this many, `high` shows the model every pixel and says beforehand that the picture is cheap. */
-const HIGH_PATCHES = 2_500
+export const HIGH_PATCHES = 2_500
 /** `high` makes a picture smaller that is longer than this, however narrow it is. */
 const HIGH_SIDE = 2_048
 
@@ -29,5 +31,5 @@ export const wholeSize = (size: Size) => fitted(size, MOST_PATCHES, Infinity)
 export const pageSize = (size: Size) => fitted(size, HIGH_PATCHES, HIGH_SIDE)
 
 /** The `detail` with which the model sees every pixel of a picture of this size. */
-export const detailFor = (size: Size): 'high' | 'original' =>
+export const detailFor = (size: Size): Picture['detail'] =>
   patches(size) <= HIGH_PATCHES && Math.max(size.width, size.height) <= HIGH_SIDE ? 'high' : 'original'

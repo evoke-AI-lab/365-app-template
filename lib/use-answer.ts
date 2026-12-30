@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { askAboutFiles } from '@/lib/files/ask'
 import { NothingToRead, readFiles } from '@/lib/files/read'
-import type { Chosen, Why } from '@/lib/files/types'
+import type { Attached, Chosen, Why } from '@/lib/files/types'
 
 /**
  * Post `body` to one of this app's own routes (lib/ai-route.ts), and `show` its answer: a text again and again as it grows, or
@@ -19,11 +19,7 @@ export async function readAnswer(path: `/api/${string}`, body: unknown, signal: 
       body: JSON.stringify(body),
       signal,
     })
-    if (!res.ok || !res.body) {
-      // The portal's gate says this without a body, when too much is on its way to the server at that moment.
-      const isFull = res.status === 503 && res.headers.has('retry-after')
-      return (await res.json().catch(() => null))?.error?.code ?? (isFull ? 'rate_limited' : 'error')
-    }
+    if (!res.ok || !res.body) return (await res.json().catch(() => null))?.error?.code ?? 'error'
     if (res.headers.get('content-type')?.startsWith('application/json')) {
       show(await res.json())
       return null
@@ -42,6 +38,8 @@ export type Progress = { file: number; files: number; notes: number }
 
 /** What the last question was, and the notes on the parts of its files, so that the same one goes on where it stopped. */
 type Kept = { question: string; files: Chosen[]; notes: Map<number, string> }
+
+const areSame = (some: Chosen[], others: Chosen[]) => some.length === others.length && some.every(({ file }, n) => file === others[n].file)
 
 /**
  * The AI's answer from one of this app's own routes, for a client component. A route with `streamChat` gives a text that grows
@@ -76,7 +74,7 @@ export function useAnswer<T = string>(path: `/api/${string}`) {
 
   async function askWith(files: Chosen[], body: object, signal: AbortSignal, show: (answer: unknown) => void): Promise<string | null> {
     const question = JSON.stringify(body)
-    if (kept.current?.question !== question || kept.current.files !== files) kept.current = { question, files, notes: new Map() }
+    if (kept.current?.question !== question || !areSame(kept.current.files, files)) kept.current = { question, files, notes: new Map() }
     const { notes } = kept.current
     setProgress({ file: 1, files: files.length, notes: notes.size })
     const code = await askAboutFiles({
@@ -84,7 +82,7 @@ export function useAnswer<T = string>(path: `/api/${string}`) {
         onFile: (file) => setProgress((p) => p && { ...p, file }),
         onProblem: (n, why) => setProblems((known) => new Map(known).set(files[n - 1].file, why)),
       }),
-      send: (step, parts, showIt) => readAnswer(path, { ...body, step, files: parts }, signal, showIt),
+      send: (step, parts, showIt) => readAnswer(path, { ...body, attached: { step, parts } satisfies Attached }, signal, showIt),
       show,
       notes,
       onNotes: (done) => setProgress((p) => p && { ...p, notes: done }),

@@ -35,8 +35,8 @@ export async function* readVideo(file: Blob, label: string): AsyncGenerator<Piec
     const size = scaled({ width, height }, Math.min(1, SIDE / Math.max(width, height)))
     for (const time of pictureTimes(duration)) {
       await until(video, 'seeked', () => (video.currentTime = time))
-      const { url } = await jpegOf(size, (_, context, at) => context.drawImage(video, 0, 0, at.width, at.height))
-      yield { label: `${label}, at ${clock(time)} of ${clock(duration)}`, picture: { url, detail: 'high' } }
+      const picture = await jpegOf(size, (context) => context.drawImage(video, 0, 0, context.canvas.width, context.canvas.height))
+      yield { label: `${label}, at ${clock(time)} of ${clock(duration)}`, picture }
     }
   } finally {
     video.removeAttribute('src')

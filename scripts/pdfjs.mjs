@@ -1,6 +1,7 @@
-// Before `next dev` and `next build`: puts PDF.js where a browser can load it, in public/pdfjs/, when the app uses AI. Its program, the
-// fonts that a PDF need not bring along, the tables for Chinese and the decoders for scans are 6 MB, and a page loads them with the
-// first PDF only (lib/files/pdf.ts). An app without AI reads no files, so nothing of it is in its package.
+// next.config.ts runs this, before `next dev` and `next build`: it puts PDF.js where a browser can load it, in public/pdfjs/, when
+// the app uses AI. Its program, the fonts that a PDF need not bring along, the tables for Chinese and the decoders for scans are
+// 6 MB, and a page loads them with the first PDF only (lib/files/pdf.ts). An app without AI reads no files, so nothing of it is in
+// its package.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'

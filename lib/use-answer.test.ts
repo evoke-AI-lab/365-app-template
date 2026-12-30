@@ -43,11 +43,6 @@ describe('readAnswer', () => {
     expect((await ask()).error).toBe('error')
   })
 
-  it('says that there were too many when the portal has no room for more at the moment', async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 503, headers: { 'retry-after': '30' } }))
-    expect((await ask()).error).toBe('rate_limited')
-  })
-
   it('keeps what was written when the answer breaks off, and says that it did', async () => {
     let n = 0
     fetchMock.mockResolvedValue(new Response(new ReadableStream({ pull: (c) => (n++ ? c.error(new Error('gone')) : c.enqueue(new TextEncoder().encode('half'))) })))

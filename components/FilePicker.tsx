@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useSyncExternalStore, type ChangeEvent, type DragEvent } from 'react'
-import { chosenFrom, dropped, withMore } from '@/lib/files/choose'
+import { memo, useState, useSyncExternalStore, type ChangeEvent, type DragEvent } from 'react'
+import { chosenFrom, dropped, keyOf, withMore } from '@/lib/files/choose'
 import type { Chosen, Why } from '@/lib/files/types'
 import { t, type Key, type Locale } from '@/lib/i18n'
 import type { Progress } from '@/lib/use-answer'
@@ -31,8 +31,9 @@ type Props = {
 /**
  * Where a visitor adds files or a folder to a question, for `ask(body, files)` of `useAnswer`. Nothing is uploaded or stored: the
  * browser reads the files when the visitor asks. The number of a file here is the one by which the AI knows it.
+ * `memo`, because a folder may have thousands of files, and the page is drawn again with every key of the question.
  */
-export function FilePicker({ files, onChange, isDisabled, problems, locale }: Props) {
+export const FilePicker = memo(function FilePicker({ files, onChange, isDisabled, problems, locale }: Props) {
   const [isOver, setIsOver] = useState(false)
   const hasFolders = useFolders()
 
@@ -76,7 +77,7 @@ export function FilePicker({ files, onChange, isDisabled, problems, locale }: Pr
             {files.map((chosen) => {
               const why = problems.get(chosen.file)
               return (
-                <li key={`${chosen.path} ${chosen.file.size} ${chosen.file.lastModified}`}>
+                <li key={keyOf(chosen)}>
                   <span>{chosen.path}</span>
                   <button type="button" disabled={isDisabled} onClick={() => onChange(files.filter((f) => f !== chosen))} aria-label={t(locale, 'removeFile', { name: chosen.path })}>×</button>
                   {why && <strong>{t(locale, WHY[why])}</strong>}
@@ -89,7 +90,7 @@ export function FilePicker({ files, onChange, isDisabled, problems, locale }: Pr
       )}
     </fieldset>
   )
-}
+})
 
 /** How far the files are read, for whoever waits. */
 export function FileProgress({ progress, locale }: { progress: Progress | null; locale: Locale }) {

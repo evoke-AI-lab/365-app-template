@@ -93,8 +93,8 @@ async function create({type,slug,day,target}) {
   delete pkg.scripts.classroom
   const prepare='node scripts/prepare.mjs'
   Object.assign(pkg.scripts,{
-    dev:prepare+' --dev && '+pkg.scripts.dev,
-    lesson:prepare, build:prepare+' && '+pkg.scripts.build, test:prepare+' && '+pkg.scripts.test,
+    dev:prepare+' --dev && next dev -p 3651',
+    lesson:prepare, build:prepare+' && next build', test:prepare+' && vitest run',
   })
   entries.set('package.json',serialise(pkg))
   const zh='const zhHK = {', en='const en: Record<Key, string> = {'

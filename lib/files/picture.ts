@@ -1,5 +1,5 @@
 import { jpegOf } from './canvas'
-import { detailFor, wholeSize } from './picture-size'
+import { wholeSize } from './picture-size'
 import { FileProblem, type Picture } from './types'
 
 /**
@@ -12,8 +12,7 @@ export async function readPicture(file: Blob, leastSide = 1): Promise<Picture | 
     const image = await opened(address)
     const whole = { width: image.naturalWidth, height: image.naturalHeight }
     if (Math.min(whole.width, whole.height) < leastSide) return undefined
-    const { url, size } = await jpegOf(wholeSize(whole), (_, context, { width, height }) => context.drawImage(image, 0, 0, width, height))
-    return { url, detail: detailFor(size) }
+    return await jpegOf(wholeSize(whole), (context) => context.drawImage(image, 0, 0, context.canvas.width, context.canvas.height))
   } finally {
     URL.revokeObjectURL(address)
   }

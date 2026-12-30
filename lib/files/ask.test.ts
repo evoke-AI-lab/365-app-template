@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ContentPart } from '@/lib/ai'
-import { askAboutFiles, type FilesQuestion, type Step } from './ask'
+import { askAboutFiles, type FilesQuestion } from './ask'
+import type { Step } from './types'
 
 /** Pictures of which six fit into one request. */
 async function* photos(count: number) {
@@ -83,6 +84,27 @@ describe('askAboutFiles', () => {
     expect(await t.ask()).toBeNull()
     expect(t.calls.length).toBeLessThanOrEqual(2)
     expect(t.shown).toEqual([])
+  })
+
+  it('reads in halves what is more than the model takes, and answers from the notes on both', async () => {
+    const most = 2 // so many pieces, and not the six that the portal's limits allow
+    const t = setup(6, (step, files) => (files.length > most ? { code: 'request_too_large' } : step === 'notes' ? `about ${files.join(' and ')}` : 'All of them.'))
+    expect(await t.ask()).toBeNull()
+    expect(t.calls.map(({ step, files }) => [step, files.length])).toEqual([['answer', 6], ['notes', 6], ['notes', 3], ['notes', 2], ['notes', 1], ['notes', 3], ['notes', 2], ['notes', 1], ['answer', 1]])
+    expect(t.calls.at(-1)!.files).toEqual(['Notes on part 1 of 1 of the files:\nabout File 1 and File 2\nabout File 3\nabout File 4 and File 5\nabout File 6'])
+    expect(t.shown).toEqual(['All of them.'])
+  })
+
+  it('says so when the model does not even take one piece', async () => {
+    const t = setup(1, () => ({ code: 'request_too_large' }))
+    expect(await t.ask()).toBe('request_too_large')
+    expect(steps(t.calls)).toEqual(['answer', 'notes'])
+  })
+
+  it('ends when the notes never get shorter: somebody pays for each', async () => {
+    const t = setup(6, (step) => (step === 'notes' ? 'n'.repeat(1000) : { code: 'request_too_large' }))
+    expect(await t.ask()).toBe('request_too_large')
+    expect(steps(t.calls).filter((step) => step === 'notes')).toHaveLength(5)
   })
 
   it('takes notes on the notes when there are too many of them for one request', async () => {

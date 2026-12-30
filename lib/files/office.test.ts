@@ -81,6 +81,12 @@ describe('an Excel file', () => {
     expect(lines.slice(1)).toEqual(['1\t姓名\t\t分數', `5\ta b\t0.3\tTRUE${'\t'.repeat(25)}#N/A`])
   })
 
+  it('counts the columns itself in a file that does not name them, and takes a hundred thousand rows', () => {
+    const [{ contents }] = book('<row><c><v>1</v></c><c/><c><v>3</v></c></row>'.repeat(200_000))
+    const lines = (contents[0] as { text: string }).text.split('\n')
+    expect([lines.length, lines[0], lines.at(-1)]).toEqual([200_001, '\tA\tB\tC', '200000\t1\t\t3'])
+  })
+
   it('writes a date, a time and a percentage as Excel shows them', () => {
     const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d"/><numFmt numFmtId="165" formatCode="[Red]0.0;&quot;day&quot;"/></numFmts>' +
       '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="20"/><xf numFmtId="9"/><xf numFmtId="165"/></cellXfs></styleSheet>'

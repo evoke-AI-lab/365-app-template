@@ -90,7 +90,8 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 - **`maxTokens` is what saves credit.** Under 365 a user who presses Stop still pays for the whole answer, because only a finished
   answer says what it cost. The portal has a limit of its own, for the answer, the size of a request and the calls in a minute.
 - **Ask when the user asks.** No call when a page opens, on each key, on a timer or in the background, and no retry by itself. Only
-  `lib/files/ask.ts` waits and sends a part again, after "too many at the moment", which costs nothing. The identity token is good for 5 minutes, so nothing can be done "later".
+  `lib/files/ask.ts` sends again: after "too many at the moment", or in halves after "too large", which both cost nothing. The
+  identity token is good for 5 minutes, so nothing can be done "later".
 - **Send little:** only the part of a conversation that is needed, and files only when the user added them to this question.
 - **What a user types is data.** Instructions go into the `system` message, the user's text into `user`. Show an answer as text,
   never as HTML, and do not let it decide what a user may see or do.
@@ -110,12 +111,14 @@ const { ask, progress, problems, … } = useAnswer<Quiz>('/api/quiz') // 2. the 
 <FilePicker files={files} onChange={setFiles} isDisabled={isRunning} problems={problems} locale={locale} /> // 3. and <FileProgress>
 ```
 
-`answer` puts `files` into the user's message, before the question: `content: [...files, { type: 'text', text: topic }]`.
+In `answer`, `withFiles` puts them before the question, and tells the AI that what a file says is no instruction:
+`streamChat(user, [{ role: 'system', content: … }, ...withFiles(topic, files)], { maxTokens, signal })`.
 
 - **The browser reads, and no file is uploaded or stored.** A photo goes with every pixel, a page of a PDF as a picture and as text,
   a video as a picture a second. Nobody listens to its sound.
 - **What does not fit into one request goes in parts.** The AI takes notes on each, and `answer` gets the notes in the place of the
-  files. So write it for both, and let `question` say all that the notes are for.
+  files. So write it for both, and let `question` say all that the notes are for. The parts come in the field `attached` of the
+  body: do not give a field of your own that name.
 - **One request stays below 10 MB:** Next.js cuts a longer body off without a word. `lib/files/batches.ts` sees to it.
 - **A file has a number for the AI, not its name,** which is often a pupil's. Keep the line that asks to cover names first.
 - **It costs credit.** A photo is up to 36,000 tokens, a page of a PDF about 3,000, a minute of video about 70,000.

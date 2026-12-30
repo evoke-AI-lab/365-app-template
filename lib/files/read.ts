@@ -1,4 +1,4 @@
-import { HEAD_BYTES, kindOf } from './kind'
+import { HEAD_BYTES, kindOf, type OfficeKind } from './kind'
 import { decodeText } from './text'
 import { FileProblem, type Chosen, type Piece, type Why } from './types'
 
@@ -22,9 +22,9 @@ type Report = {
  */
 export async function* readFiles(chosen: Chosen[], question: string, { onFile, onProblem }: Report): AsyncGenerator<Piece> {
   let hasRead = false
-  for (const [n, { file, path }] of chosen.entries()) {
+  for (const [n, { file }] of chosen.entries()) {
     onFile(n + 1)
-    const label = labelOf(n + 1, path, question)
+    const label = labelOf(n + 1, file.name, question)
     try {
       for await (const piece of readFile(file, label)) {
         hasRead = true
@@ -40,8 +40,7 @@ export async function* readFiles(chosen: Chosen[], question: string, { onFile, o
 }
 
 /** `File 3`, and its name only when the visitor wrote it in the question. */
-export function labelOf(number: number, path: string, question: string): string {
-  const name = path.split('/').at(-1)!
+export function labelOf(number: number, name: string, question: string): string {
   const stem = name.replace(/\.[^.]+$/, '')
   return stem.length > 1 && question.toLowerCase().includes(stem.toLowerCase()) ? `File ${number} (${name})` : `File ${number}`
 }
@@ -55,7 +54,7 @@ async function* readFile(file: File, label: string): AsyncGenerator<Piece> {
   else yield* readDocument(kind, file, label)
 }
 
-async function* readDocument(kind: 'word' | 'slides' | 'sheet', file: File, label: string): AsyncGenerator<Piece> {
+async function* readDocument(kind: OfficeKind, file: File, label: string): AsyncGenerator<Piece> {
   const [{ readOffice }, { readPicture }] = await Promise.all([import('./office'), import('./picture')])
   const { sections, bytes } = readOffice(kind, new Uint8Array(await file.arrayBuffer()))
   if (sections.length === 0) throw new FileProblem('empty')

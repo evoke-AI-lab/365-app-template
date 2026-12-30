@@ -191,8 +191,11 @@ async function toAiError(res: Response, standalone: boolean): Promise<AiError> {
   const body = await res.json().catch(() => null)
   if (standalone) {
     if (res.status === 401 || res.status === 403) return new AiError('upstream_error', `The AI provider rejected AI_API_KEY (HTTP ${res.status}).`)
+    // OpenAI has the last two for what is more than the model takes, or more than the account may send in a whole minute.
+    if (res.status === 413 || body?.error?.code === 'context_length_exceeded' || (res.status === 429 && /^Request too large/.test(body?.error?.message))) {
+      return new AiError('request_too_large', `The AI provider takes less than this at once (HTTP ${res.status}).`)
+    }
     if (res.status === 429) return new AiError('rate_limited', 'The AI provider answered 429 (rate limit or quota).')
-    if (res.status === 413) return new AiError('request_too_large', 'The AI provider answered 413.')
     return new AiError('upstream_error', `The AI provider answered HTTP ${res.status}.`)
   }
   // The gateway names its error in JSON; only that code, with its own status, is trusted. A bare status (say a 503 from

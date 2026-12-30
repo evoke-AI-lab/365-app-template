@@ -1,8 +1,11 @@
 import type { OfficePackage } from './office-package'
-import { tokensOf, type XmlToken } from './xml'
+import { tokensOf } from './xml'
 
 type Shown = 'date' | 'time' | 'percent' | null
-export type Sheet = { name: string; path: string; text: string }
+/** `drawings` are the parts with its pictures, charts and boxes of text. */
+export type Sheet = { name: string; text: string; drawings: string[] }
+
+export const WORKBOOK = 'xl/workbook.xml'
 
 /** The number formats that Excel does not write down in a file, because each program knows them. */
 const KNOWN_FORMATS: Record<number, Shown> = {
@@ -14,56 +17,57 @@ const DAY_0 = Date.UTC(1899, 11, 30), DAY_0_MAC = Date.UTC(1904, 0, 1)
 
 /** The sheets of an Excel file in their order, each as a table: the letters of the columns, then a line for each row that has something. */
 export function sheetsOf(file: OfficePackage): Sheet[] {
-  const book = 'xl/workbook.xml'
-  const named = file.named(book)
+  const named = file.named(WORKBOOK)
   const strings = sharedStrings(file.xml('xl/sharedStrings.xml'))
   const formats = formatsOf(file.xml('xl/styles.xml'))
   let day0 = DAY_0
   const sheets: Sheet[] = []
-  for (const token of tokensOf(file.xml(book))) {
+  for (const token of tokensOf(file.xml(WORKBOOK))) {
     if (token.kind !== 'open') continue
     if (token.name === 'workbookPr' && /^(1|true)$/.test(token.attributes.date1904 ?? '')) day0 = DAY_0_MAC
     const path = token.name === 'sheet' ? named.get(token.attributes['r:id'] ?? '') : undefined
-    if (path) sheets.push({ name: token.attributes.name ?? '', path, text: tableOf(file.xml(path), { strings, formats, day0 }) })
+    if (!path) continue
+    const { text, drawings } = tableOf(file.xml(path), { strings, formats, day0 })
+    const beside = file.named(path)
+    sheets.push({ name: token.attributes.name ?? '', text, drawings: drawings.flatMap((id) => beside.get(id) ?? []) })
   }
   return sheets
 }
 
-/** Where the drawings of a sheet are: its pictures, charts and boxes of text. */
-export function drawingsOf(file: OfficePackage, sheet: string): string[] {
-  const named = file.named(sheet)
-  const ids = [...tokensOf(file.xml(sheet))].flatMap((t) => (t.kind === 'open' && t.name === 'drawing' ? [t.attributes['r:id'] ?? ''] : []))
-  return ids.flatMap((id) => named.get(id) ?? [])
-}
-
-function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: number }): string {
+/** The cells of a sheet, and the ids of its drawings. */
+function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: number }): { text: string; drawings: string[] } {
   const rows: { number: string; cells: string[] }[] = []
-  let row: (typeof rows)[number] = { number: '', cells: [] }
-  let cell: { column: number; type: string; shown: Shown } | null = null
+  const drawings: string[] = []
+  let cell: { type: string; shown: Shown } = { type: '', shown: null }
+  let column = -1
   let value = ''
-  let isValue = false
-  const isOf = (token: XmlToken, ...names: string[]) => token.kind !== 'text' && names.includes(token.name)
 
   for (const token of tokensOf(xml)) {
     if (token.kind === 'text') {
-      if (isValue) value += token.text
-    } else if (isOf(token, 'v', 't')) isValue = token.kind === 'open' && !token.isEmpty
-    else if (token.kind === 'open' && token.name === 'row') rows.push((row = { number: token.attributes.r ?? String(rows.length + 1), cells: [] }))
-    else if (token.kind === 'open' && token.name === 'c' && !token.isEmpty) {
-      const { r = '', t = 'n', s = '0' } = token.attributes
-      cell = { column: columnOf(r) ?? row.cells.length, type: t, shown: how.formats[Number(s)] ?? null }
-      value = ''
-    } else if (token.kind === 'close' && token.name === 'c' && cell) {
-      row.cells[cell.column] = written(value, cell, how).replace(/\s+/g, ' ')
-      cell = null
+      if (token.inside === 'v' || token.inside === 't') value += token.text
+    } else if (token.kind === 'open') {
+      const { name, attributes } = token
+      if (name === 'drawing') drawings.push(attributes['r:id'] ?? '')
+      else if (name === 'row') {
+        rows.push({ number: attributes.r ?? String(rows.length + 1), cells: [] })
+        column = -1
+      } else if (name === 'c') {
+        column = columnOf(attributes.r ?? '') ?? column + 1
+        cell = { type: attributes.t ?? 'n', shown: how.formats[Number(attributes.s ?? 0)] ?? null }
+        value = ''
+      }
+    } else if (token.name === 'c') {
+      const text = written(value, cell, how).replace(/\s+/g, ' ')
+      if (text) rows.at(-1)!.cells[column] = text
     }
   }
 
-  const filled = rows.filter(({ cells }) => cells.some((c) => c))
-  const columns = Math.max(0, ...filled.map(({ cells }) => cells.length))
-  if (columns === 0) return ''
+  const filled = rows.filter(({ cells }) => cells.length > 0)
+  const columns = filled.reduce((most, { cells }) => Math.max(most, cells.length), 0)
+  if (columns === 0) return { text: '', drawings }
   const line = (first: string, cells: string[]) => [first, ...Array.from(cells, (c) => c ?? '')].join('\t').trimEnd()
-  return [line('', Array.from({ length: columns }, (_, n) => letterOf(n))), ...filled.map(({ number, cells }) => line(number, cells))].join('\n')
+  const letters = line('', Array.from({ length: columns }, (_, n) => letterOf(n)))
+  return { text: [letters, ...filled.map(({ number, cells }) => line(number, cells))].join('\n'), drawings }
 }
 
 /** A cell as Excel shows it, as nearly as it matters: a date is a number in the file, and so is a percentage. */
@@ -85,14 +89,12 @@ function written(value: string, { type, shown }: { type: string; shown: Shown },
 
 function sharedStrings(xml: string): string[] {
   const strings: string[] = []
-  let isText = false
   let isReading = false // how to say a Japanese word, which stands beside it
   for (const token of tokensOf(xml)) {
     if (token.kind === 'text') {
-      if (isText && !isReading) strings[strings.length - 1] += token.text
+      if (token.inside === 't' && !isReading) strings[strings.length - 1] += token.text
     } else if (token.name === 'si' && token.kind === 'open') strings.push('')
-    else if (token.name === 'rPh') isReading = token.kind === 'open' && !token.isEmpty
-    else if (token.name === 't') isText = token.kind === 'open' && !token.isEmpty
+    else if (token.name === 'rPh') isReading = token.kind === 'open'
   }
   return strings
 }
