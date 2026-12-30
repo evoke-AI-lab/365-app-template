@@ -8,8 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "next dev -p 3651",
-    "build": "next build",
+    "dev": "node scripts/pdfjs.mjs && next dev -p 3651",
+    "build": "node scripts/pdfjs.mjs && next build",
     "start": "node scripts/start.mjs",
     "test": "vitest run",
     "setup:deploy": "node scripts/setup-deploy.mjs",
@@ -19,11 +19,16 @@
     "onlyBuiltDependencies": [
       "sharp",
       "esbuild"
+    ],
+    "ignoredOptionalDependencies": [
+      "@napi-rs/canvas"
     ]
   },
   "dependencies": {
+    "fflate": "0.8.4",
     "jose": "6.3.1",
     "next": "16.5.3",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"

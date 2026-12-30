@@ -1,7 +1,7 @@
 import type { AiErrorCode } from '@/lib/ai'
 import { t, type Key, type Locale } from '@/lib/i18n'
 
-const TEXTS: Record<AiErrorCode, Key> = {
+const TEXTS: Record<AiErrorCode | 'files_unreadable', Key> = {
   credit_exhausted: 'noCredit',
   ai_paused: 'aiPaused',
   rate_limited: 'rateLimited',
@@ -15,6 +15,7 @@ const TEXTS: Record<AiErrorCode, Key> = {
   invalid_request: 'checkInput',
   request_too_large: 'checkInput',
   upstream_error: 'error',
+  files_unreadable: 'filesUnreadable', // lib/use-answer.ts: nobody was asked
 }
 
 /**
@@ -28,7 +29,7 @@ export function AiNotice({ code, locale }: { code: string; locale: Locale }) {
   const hasNoCredit = code === 'credit_exhausted'
   return (
     <p role="alert" className="error">
-      <strong>{t(locale, TEXTS[code as AiErrorCode] ?? 'error')}</strong>
+      <strong>{t(locale, TEXTS[code as keyof typeof TEXTS] ?? 'error')}</strong>
       {code === 'ai_paused' && <span>{t(locale, 'aiPausedWhy')}</span>}
       {hasNoCredit && creditUrl && <a href={creditUrl}>{t(locale, 'creditPage')}</a>}
       {repoUrl && (hasNoCredit || code === 'ai_paused') && (

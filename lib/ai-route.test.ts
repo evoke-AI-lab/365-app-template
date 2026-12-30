@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }))
 vi.mock('@/lib/user', () => ({ getUser }))
+const { streamChat } = vi.hoisted(() => ({ streamChat: vi.fn() }))
+vi.mock('@/lib/ai', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/ai')>()), streamChat }))
 
 import { AiError } from '@/lib/ai'
 import { aiRoute } from '@/lib/ai-route'
@@ -27,7 +29,7 @@ describe('a route that asks the AI', () => {
     expect(text.headers.get('content-type')).toBe('text/plain; charset=utf-8')
     expect(text.headers.get('cache-control')).toBe('no-store')
     expect(await text.text()).toBe('你好')
-    expect(answer).toHaveBeenCalledWith('分數', user, expect.any(AbortSignal))
+    expect(answer).toHaveBeenCalledWith('分數', user, expect.any(AbortSignal), [])
 
     answer.mockResolvedValue({ question: '1+1?' })
     const data = await post(topic)
@@ -86,5 +88,39 @@ describe('a route that asks the AI', () => {
     })
     await post(topic, 'application/json', left.signal)
     expect(logged).not.toHaveBeenCalled()
+  })
+})
+
+describe('a route that takes files', () => {
+  const files = [{ type: 'text', text: 'File 1' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA', detail: 'high' } }]
+  const read = ({ topic }: Record<string, unknown>) => (typeof topic === 'string' ? topic : null)
+  const ask = (route: typeof POST, body: object) =>
+    route(new Request('http://localhost:3651/api/quiz', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }))
+  const withFiles = aiRoute({ read, question: (topic) => `Make a quiz on ${topic}`, answer })
+  beforeEach(() => streamChat.mockReset().mockImplementation(async () => new Response('notes').body!))
+
+  it('gives them to `answer`, checked, and never as a part of the input', async () => {
+    const read = vi.fn(({ topic }: Record<string, unknown>) => topic as string)
+    expect((await ask(aiRoute({ read, question: (topic) => topic, answer }), { topic: '分數', files, step: 'answer' })).status).toBe(200)
+    expect(read).toHaveBeenCalledWith({ topic: '分數' })
+    expect(answer).toHaveBeenCalledWith('分數', user, expect.any(AbortSignal), files)
+    expect(streamChat).not.toHaveBeenCalled()
+  })
+
+  it('takes notes on one part of them by itself: the question goes along, and `answer` is not asked', async () => {
+    const res = await ask(withFiles, { topic: '分數', files, step: 'notes' })
+    expect(await res.text()).toBe('notes')
+    const [calledUser, messages, options] = streamChat.mock.calls[0]
+    expect(calledUser).toBe(user)
+    expect(messages[1]).toEqual({ role: 'user', content: [...files, { type: 'text', text: 'The question: Make a quiz on 分數' }] })
+    expect(options).toEqual({ maxTokens: 2000, signal: expect.any(AbortSignal) })
+    expect(answer).not.toHaveBeenCalled()
+  })
+
+  it('refuses files that are something else, and any file when the route takes none', async () => {
+    expect((await ask(withFiles, { topic: '分數', files: [{ type: 'image_url', image_url: { url: 'https://example.com/a.png', detail: 'high' } }] })).status).toBe(400)
+    expect((await ask(withFiles, { topic: '分數', files: 'all' })).status).toBe(400)
+    expect((await ask(POST, { topic: '分數', files })).status).toBe(400)
+    expect(answer).not.toHaveBeenCalled()
   })
 })

@@ -41,6 +41,7 @@ describe('why the AI did not answer', () => {
     ['answer_unusable', 'AI 的回應不完整或不合用，請再試一次。', 'The AI&#x27;s answer was incomplete or could not be used. Please try again.'],
     ['request_too_large', '請檢查你輸入的內容：可能沒有填寫，或者太長。', 'Please check what you entered: something is missing or too long.'],
     ['rate_limited', '太頻密，請稍後再試', 'Too many requests. Please try again shortly.'],
+    ['files_unreadable', '所選的檔案全部未能讀取，所以沒有問 AI。原因寫在每個檔案旁邊。', 'None of the files could be read, so the AI was not asked. The reason is beside each file.'],
     ['something-unknown', '出現問題，請再試一次。', 'Something went wrong. Please try again.'],
   ])('%s: its own text in both languages, and no link', (code, zh, en) => {
     expect(show(code, 'zh-HK')).toContain(`<strong>${zh}</strong>`)

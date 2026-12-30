@@ -38,4 +38,12 @@ describe('POST /api/chat', () => {
     }
     expect((await post(JSON.stringify({ prompt: 'x'.repeat(4000) }))).status).toBe(200)
   })
+
+  it('puts files before the question, and allows a longer answer about them', async () => {
+    const files = [{ type: 'text', text: 'File 1:\nhello' }]
+    expect((await post(JSON.stringify({ prompt: 'What is this?', files }))).status).toBe(200)
+    const [, messages, opts] = streamChat.mock.calls[0]
+    expect(messages.at(-1)).toEqual({ role: 'user', content: [...files, { type: 'text', text: 'What is this?' }] })
+    expect(opts.maxTokens).toBe(3000)
+  })
 })

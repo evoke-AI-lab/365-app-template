@@ -102,6 +102,22 @@ describe('streamChat', () => {
     expect(sentBody()).toEqual({ model: 'mock-1', reasoning_effort: 'none', messages: hello, stream: true, max_completion_tokens: 50 })
   })
 
+  it('sends pictures as they are, and with the detail that a service of one\'s own knows when it is set', async () => {
+    const image_url = { url: 'data:image/png;base64,AAAA', detail: 'original' as const }
+    const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: 'File 1' }, { type: 'image_url' as const, image_url }] }]
+    const sent = async () => {
+      fetchMock.mockReset().mockResolvedValue(sse(['data: [DONE]\n\n']))
+      await readAll(await streamChat(process.env.PORTAL_URL ? portalUser : localUser, messages, limits))
+      return sentBody().messages
+    }
+    standaloneMode()
+    expect(await sent()).toEqual(messages)
+    vi.stubEnv('AI_PICTURE_DETAIL', 'high')
+    expect(await sent()).toEqual([{ role: 'user', content: [{ type: 'text', text: 'File 1' }, { type: 'image_url', image_url: { ...image_url, detail: 'high' } }] }])
+    portalMode()
+    expect(await sent()).toEqual(messages)
+  })
+
   it('turns SSE chunks into plain text and stops at [DONE]', async () => {
     portalMode()
     const line = delta('好 world')

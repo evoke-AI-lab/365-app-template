@@ -40,7 +40,8 @@ describe.skipIf(!hasGit)('AI goes through lib/ai.ts, and so through the portal, 
   })
 
   it('"usesAi" in 365.json is true exactly when the app asks the AI: the portal refuses the calls of an app that says no', () => {
-    const askers = pathsWith(ASKS_AI, codeButAi)
+    // lib/ai-route.ts asks only for a route of the app, and that one is found by itself.
+    const askers = pathsWith(ASKS_AI, codeButAi).filter((path) => path !== 'lib/ai-route.ts')
     expect(manifest.usesAi, `files that ask the AI: ${askers.join(', ') || 'none'}. Correct "usesAi", not this test`).toBe(askers.length > 0)
   })
 })

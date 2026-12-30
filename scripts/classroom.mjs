@@ -59,7 +59,9 @@ async function create({type,slug,day,target}) {
   // The generated classroom has no model calls. Never copy the demo chat route.
   for(const name of ['rules.test.ts','.cursor/rules/365-app.mdc',
      'lib/ai-route.ts','lib/ai-route.test.ts','lib/use-answer.ts','lib/use-answer.test.ts',
-     'components/AiNotice.tsx','components/AiNotice.test.ts']) {
+     'components/AiNotice.tsx','components/AiNotice.test.ts',
+     // What lets a question to the AI take files. Without AI none of it reaches a browser.
+     'components/FilePicker.tsx','scripts/pdfjs.mjs',...readdirSync(join(root,'lib/files')).map(name=>'lib/files/'+name)]) {
     const file=join(root,name)
     if(lstatSync(file,{throwIfNoEntry:false})) add(file,name)
   }
@@ -91,8 +93,8 @@ async function create({type,slug,day,target}) {
   delete pkg.scripts.classroom
   const prepare='node scripts/prepare.mjs'
   Object.assign(pkg.scripts,{
-    dev:prepare+' --dev && next dev -p 3651',
-    lesson:prepare, build:prepare+' && next build', test:prepare+' && vitest run',
+    dev:prepare+' --dev && '+pkg.scripts.dev,
+    lesson:prepare, build:prepare+' && '+pkg.scripts.build, test:prepare+' && '+pkg.scripts.test,
   })
   entries.set('package.json',serialise(pkg))
   const zh='const zhHK = {', en='const en: Record<Key, string> = {'
