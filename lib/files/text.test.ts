@@ -15,6 +15,6 @@ describe('decodeText', () => {
   })
 
   it('gives what can be read of a text with a broken byte', () => {
-    expect(decodeText(Uint8Array.of(0x41, 0xff, 0x42))).toBe('A\ufffdB')
+    expect(decodeText(Uint8Array.of(0x41, 0xe4, 0x0a))).toBe('A\ufffd\n')
   })
 })

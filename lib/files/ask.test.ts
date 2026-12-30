@@ -21,7 +21,7 @@ function setup(count: number, reply: (step: Step, names: string[], call: number)
       most.atOnce = Math.max(most.atOnce, ++running)
       calls.push({ step, files: names(files) })
       const answer = reply(step, names(files), calls.length)
-      await Promise.resolve()
+      await new Promise((resolve) => setImmediate(resolve)) // long enough for the next part to be read
       running--
       if (typeof answer !== 'string') return answer.code
       show(answer)
