@@ -103,7 +103,7 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 ### Files
 
 A question can have files with it: pictures, PDF, Word, PowerPoint, Excel, videos, texts and whole folders, of any size and number.
-Three things make it so, and the demo has them all:
+Three things make it so, as in the template's demo:
 
 ```tsx
 export const POST = aiRoute({ read, question: (topic) => `Make a quiz on ${topic}`, answer: (topic, user, signal, files) => … }) // 1. the route
