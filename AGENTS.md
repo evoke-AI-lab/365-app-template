@@ -61,7 +61,7 @@ service and no key anywhere else.
 |---|---|---|
 | Goes to | The portal's AI gateway | `AI_BASE_URL`; `.env.example` has OpenAI's |
 | Key | None: `lib/ai.ts` sends the user's identity token | Yours, `AI_API_KEY` in `.env.local` |
-| Model | The portal's choice | `AI_MODEL` |
+| Model | The app's default in the portal, or one that the app names and may use | `AI_MODEL` |
 | Counted | For each user and app; `/credit` in the portal shows it | Only by your provider |
 
 ```ts
@@ -85,6 +85,10 @@ export const POST = aiRoute({
 const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // without <Quiz> it is a text that grows
 ```
 
+- **To name a model,** give it with the other options, by the portal's name for it: `{ maxTokens, signal, model }`. The app gets it
+  when a super admin has ticked it for this app and it is switched on; otherwise the app's default in the portal, or else the
+  portal's. The call is not refused for the name, and the `model` in the provider's answer says which one wrote it. Which models
+  an app may use is set in the app's form in the portal, not in its code or `365.json`.
 - **`usesAi` in `365.json` is `true` exactly when the app asks the AI.** The portal refuses the calls of an app that says no.
 - **`aiRoute` for every such route.** It stops without a user, refuses other sites, checks the input and hides the details of a
   failure. Data comes from `chatJson`: never cut JSON out of a text.
