@@ -88,7 +88,7 @@ App 有兩種執行方式：
 
 所以在 365 之下，App 不用計算、儲存或顯示用量：頂部會顯示用戶還剩百分之幾，詳情在 365 的「額度和用量」頁。不經 `lib/ai.ts` 的呼叫（例如加入 OpenAI 的 SDK）不會被計算，所以不可以這樣做。
 
-想指明模型的話，在 `streamChat()` 或 `chatJson()` 的選項加上 `model`，用入口網站裏的模型名稱。超級管理員已為這個 App 勾選該模型，而模型又在啟用中，App 才會得到它；否則用入口網站為 App 設定的預設模型，再不然用入口網站的預設模型。呼叫不會因為這個名稱而被拒絕，AI 服務的回覆裏的 `model` 說明實際由哪個模型回答。App 可以用哪些模型，在入口網站的 App 表格裏設定，不在 App 的程式或 `365.json` 裏。獨立模式不理會這個選項，只看 `AI_MODEL`。
+想指明模型的話，在 `streamChat()` 或 `chatJson()` 的選項加上 `model`，用入口網站裏的模型名稱。超級管理員已為這個 App 勾選該模型，而模型又在啟用中，App 才會得到它；否則用入口網站為 App 設定的預設模型，再不然用入口網站的預設模型。呼叫不會因為這個名稱而被拒絕，但 App 不會得知回答的是哪個模型：`streamChat()` 給的是文字，`chatJson()` 給的是 `read` 傳回的內容。App 可以用哪些模型，在入口網站的 App 表格裏設定，不在 App 的程式或 `365.json` 裏。檔案一次放不下時，`aiRoute` 讓 AI 為每一部分寫的筆記，一律由入口網站為 App 設定的預設模型撰寫，不論回答時指明哪個模型。獨立模式不理會這個選項，只看 `AI_MODEL`。
 
 要用的只有五件：`aiRoute()` 建立 route，裏面用 `streamChat()` 取得文字，或用 `chatJson()` 按 JSON schema 取得資料（例如一份測驗）；在瀏覽器用 `useAnswer()` 顯示答案，用 `<AiNotice>` 說明為甚麼沒有答案。例子見 `app/api/chat/route.ts` 和 `app/DemoForm.tsx`，規則見 `AGENTS.md` 的「AI」。
 
@@ -329,7 +329,7 @@ The browser calls a route of the app, the route calls `lib/ai.ts`, and that call
 
 So under 365 an app does not count, store or show use: the bar on top shows what percentage the user has left, and 365's "Credit and usage" page the rest. A call that goes past `lib/ai.ts` (with OpenAI's SDK, for example) is not counted, so do not make one.
 
-To name a model, add `model` to the options of `streamChat()` or `chatJson()`, by the portal's name for it. The app gets that model when a super admin has ticked it for the app and it is switched on; otherwise the app's own default in the portal, or else the portal's default. The call is not refused because of the name, and `model` in the AI service's answer says which model wrote it. Which models an app may use is set in the app's form in the portal, not in the app's code or `365.json`. A copy on its own ignores the option: `AI_MODEL` decides there.
+To name a model, add `model` to the options of `streamChat()` or `chatJson()`, by the portal's name for it. The app gets that model when a super admin has ticked it for the app and it is switched on; otherwise the app's own default in the portal, or else the portal's default. The call is not refused because of the name, but the app is not told which model answered: `streamChat()` gives the text, `chatJson()` what `read` returns. Which models an app may use is set in the app's form in the portal, not in the app's code or `365.json`. The notes that `aiRoute` takes of files that do not fit into one request are written by the app's default model in the portal, whatever model the answer names. A copy on its own ignores the option: `AI_MODEL` decides there.
 
 There are only five things to use: `aiRoute()` makes the route, and in it `streamChat()` gets a text, or `chatJson()` gets data in the shape of a JSON schema (a quiz, for example); in the browser `useAnswer()` shows the answer, and `<AiNotice>` says why there is none. See `app/api/chat/route.ts` and `app/DemoForm.tsx` for an example, and "AI" in `AGENTS.md` for the rules.
 

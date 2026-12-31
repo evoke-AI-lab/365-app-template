@@ -53,9 +53,9 @@ type Options = {
   signal: AbortSignal
   /**
    * The model to ask the portal for, by the portal's name for it. The app gets it when a super admin has ticked it for this app
-   * and it is switched on; otherwise the app's default in the portal, or else the portal's. The `model` in the provider's answer
-   * says which one wrote it. An empty string counts as not given. Standalone it is not looked at: `AI_MODEL` decides there,
-   * because the portal's names mean nothing to another provider.
+   * and it is switched on; otherwise the app's default in the portal, or else the portal's. The app is not told which model
+   * answered: `streamChat` gives the text, `chatJson` what `read` returns. An empty string counts as not given. Standalone it is
+   * not looked at: `AI_MODEL` decides there, because the portal's names mean nothing to another provider.
    */
   model?: string
 }
