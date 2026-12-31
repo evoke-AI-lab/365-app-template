@@ -35,6 +35,7 @@ along, so go on in that folder.
 | `components/Shell.tsx` | The bar on top (way back, name, credit) and the footer. Every page gets it from `app/layout.tsx` |
 | `lib/i18n.ts` | Every text on screen, in both languages |
 | `lib/storage.ts` | `storageKey()`: names for browser storage |
+| `lib/kept-work.ts`, `lib/place.ts` | A user's work that stays in the browser until the next visit ("Work that stays" below) |
 | `lib/config.ts`, `lib/identity.ts`, `proxy.ts`, `next.config.ts` | How the app knows the portal and refuses strangers. Leave them as they are |
 | `rules.test.ts` | Checks the rules below that a machine can check |
 
@@ -124,6 +125,34 @@ In `answer`, `withFiles` puts them before the question, and tells the AI that wh
 - **It costs credit.** A photo is up to 36,000 tokens, a page of a PDF about 3,000, a minute of video about 70,000.
 - **Another kind of file** is a line in `lib/files/kind.ts` and a reader beside it, which gives `Piece`s one after the other.
 
+## Work that stays
+
+An app may keep a user's work in the browser until the next visit. Nothing goes to a server, so it is there on the same device, in
+the same browser and with the same account only.
+
+```ts
+// The page, on the server: `place` may go to the browser, `user.id` may not.
+<Activity place={placeOf(user)} />
+
+// The browser. `text` is what the app would write into a file, and `read` checks it as strictly as a file.
+const kept = keepWork(browserShelf(slug, place), (state) => show(state))
+kept.open((text) => { put(read(text)); return true }) // once, when the page opens
+kept.turnOn(text)   // the user pressed "Keep on this device"
+kept.change(text)   // after every change; it writes when the user pauses
+kept.writeNow()     // when the page is hidden (`visibilitychange`)
+kept.turnOff()      // the user pressed "Stop keeping": it is deleted
+```
+
+- **Off until the user turns it on,** for this device: a class may share a computer, or even an account. Say then who can see it,
+  and offer to delete it on the same screen. An app from `pnpm classroom` does all this already.
+- **Nothing private:** no name, mark, health or family matter of a pupil. Every app under 365 has the same address, so the
+  scripts of each can read and delete what is here. The names keep it apart by mistake only, not from an app that means harm. An
+  app that has to keep something private needs a web address of its own: ask an owner first.
+- **The file stays.** Browsers clear their storage, Safari after 7 days without a visit. So the work can still be saved as a file
+  and opened again, and the page says so.
+- **Show every state** (`KeptState`), above all `failed` and `elsewhere`: then the work is on the page only.
+- **The slug and the form of the text stay,** or the new version still reads the old form. Otherwise people lose their work.
+
 ## Environment files
 
 | File | In git | What is in it |
@@ -199,7 +228,8 @@ when living under 365".
 - **Addresses in browser code start with `process.env.NEXT_PUBLIC_BASE_PATH`.** Links to the portal or another app are a
   plain `<a>`, not `<Link>`.
 - **Browser storage keys go through `storageKey()`.** Store nothing private and nothing a user typed: other apps and the
-  next person on a shared computer can read it. Set no cookie with the path `/`.
+  next person on a shared computer can read it. Work that the user asked to keep goes through `lib/kept-work.ts`, and nowhere
+  else ("Work that stays"). Set no cookie with the path `/`.
 - **No service worker** under the portal: it answers 403, and the page must still work.
 - **Text on screen** goes into `lib/i18n.ts`, in `zh-HK` and `en`. Chinese is written Chinese in Hong Kong wording, not
   spoken Cantonese. A change to `README.md` goes into both languages.
