@@ -40,7 +40,7 @@ for (const view of views) {
     define:Object.fromEntries(Object.entries(definitions).map(([name,value])=>[name,JSON.stringify(value)])),
   })
   const code = result.outputFiles[0].text
-  if (/\b(?:localStorage|sessionStorage|indexedDB|AI_API_KEY)\b|document\.cookie|navigator\.serviceWorker|x-365-identity/.test(code)) throw Error('Do not use shared storage or server credentials in a lesson')
+  if (/\b(?:localStorage|sessionStorage|AI_API_KEY)\b|document\.cookie|navigator\.serviceWorker|x-365-identity/.test(code)) throw Error('Do not use shared storage or server credentials in a lesson')
   const rawStyle = styles.map(f=>read(localFile(f))).join('\n')
   // Reserve the height of the authenticated bar without shrinking independent editions.
   const style = portal ? rawStyle.replace(/(?<![\d.])100(d?vh)\b/g,'calc(100$1 - var(--dd365-inset, 0px))') : rawStyle

@@ -74,7 +74,8 @@ describe('classroom defaults', () => {
     expect(run('game', target).status).toBe(0)
     for (const name of ['rules.test.ts', '.cursor/rules/365-app.mdc', 'lib/ai-route.ts', 'lib/ai-route.test.ts',
       'lib/use-answer.ts', 'lib/use-answer.test.ts', 'components/AiNotice.tsx', 'components/AiNotice.test.ts',
-      'components/FilePicker.tsx', 'scripts/pdfjs.mjs', 'lib/files/read.ts', 'lib/files/read.test.ts']) {
+      'components/FilePicker.tsx', 'scripts/pdfjs.mjs', 'lib/files/read.ts', 'lib/files/read.test.ts',
+      'lib/place.ts', 'lib/kept-work.ts', 'lib/kept-work.test.ts']) {
       expect(existsSync(join(target, name))).toBe(existsSync(name))
       if (existsSync(name)) expect(read(target, name)).toEqual(read('.', name))
     }
@@ -104,6 +105,15 @@ describe('an app that was made here', () => {
 
   it('passes its own tests', () => {
     expect(vitest()).toEqual(passed)
+  }, 60_000)
+
+  it('does not pass them when its lesson opens the browser\'s storage by itself, past lib/kept-work.ts', () => {
+    const file = join(target, 'lesson/drawing.mjs'), drawing = readFileSync(file, 'utf8')
+    writeFileSync(file, `${drawing}\nindexedDB.open('mine')\n`)
+    const { status, output } = vitest('rules.test.ts')
+    writeFileSync(file, drawing)
+    expect(status).not.toBe(0)
+    expect(output).toContain('lesson/drawing.mjs')
   }, 60_000)
 
   it('passes them too when its author adds AI and says so in 365.json', () => {

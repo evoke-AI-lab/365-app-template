@@ -49,18 +49,19 @@ export function notebook({key, codes, initial, valid}) {
         parsed.version!==1 || parsed.key!==key || !check(parsed.data)) throw Error('Invalid file')
     return parsed.data
   }
-  function open(text, expectedRevision) {
+  // Work that comes from this browser and not from a file still has no file, so it stays unsaved.
+  function open(text, expectedRevision, isFile=true) {
     if (expectedRevision!==revision) return false
     const loaded=read(text)
     undo.length=redo.length=0
     state=loaded
-    baseline=encode(state)
+    if (isFile) baseline=encode(state)
     changed()
     return true
   }
   return {
     get:code=>structuredClone(state[code]), set, dirty, read, request, open,
-    revision:()=>revision, undo:()=>move(undo,redo), redo:()=>move(redo,undo),
+    text:()=>encode(state), revision:()=>revision, undo:()=>move(undo,redo), redo:()=>move(redo,undo),
     canUndo:()=>undo.length>0, canRedo:()=>redo.length>0,
   }
 }

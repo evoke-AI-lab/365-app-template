@@ -1,4 +1,5 @@
-import { activity, workWords, dd365Lessons } from '../lib/i18n.ts'
+import { activity, workWords, keptWords, dd365Lessons } from '../lib/i18n.ts'
+import { browserShelf, keepWork } from '../lib/kept-work.ts'
 import { entryLocale } from './room/boundary.mjs'
 import { download } from './room/records.mjs'
 import { text, readStep } from './room/model.mjs'
@@ -20,6 +21,11 @@ export function start() {
   let code = codes.includes(location.hash.slice(1)) ? location.hash.slice(1) : source.code
   let language = entryLocale==='en'?'en':'zh-HK'
   const project = notebook({key:source.id,codes,initial,valid})
+  // Only the work, and only once the user has asked for it. A response to the teacher is never kept.
+  const kept = keepWork(browserShelf(stage.dataset.place), project.text, state=>{
+    status()
+    if(['failed','elsewhere','unreadable'].includes(state))announce(keptWords[state][language])
+  })
   const chooser=document.createElement('input')
   chooser.type='file'
   chooser.hidden=true
@@ -29,16 +35,26 @@ export function start() {
   const w = key => text(label(key))
   const words = () => ({w, label, task:source.choices[code], lang:language, i:codes.indexOf(code)})
   const raw = () => reading(project.get(code), words())
-  const announce = key => { news.textContent=label(key) }
+  const announce = words => { news.textContent=words }
   function status(confirm=null) {
-    const dirty=project.dirty()
+    const dirty=project.dirty() && kept.state()!=='kept'
     window.dispatchEvent(new CustomEvent('dd365:project',{
       cancelable:true, detail:{channel:'project',dirty,confirm},
     }))
-    const state=app.querySelector('[data-state]')
-    if(state) state.hidden=!dirty
+    note()
     for(const [op,can] of [['undo',project.canUndo()],['redo',project.canRedo()]])
       head.querySelector('[data-w="'+op+'"]').disabled=!can
+  }
+  /** What becomes of the work, below it. The button stays and changes its words, so that the focus stays too. */
+  function note() {
+    const state=kept.state(), part=name=>surface.querySelector('[data-note="'+name+'"]')
+    part('text').textContent=keptWords[state][language]
+    part('draft').hidden=!project.dirty() || state==='kept' || state==='saving'
+    part('keep').textContent=keptWords[state==='off'?'keep':'forget'][language]
+  }
+  function changed() {
+    kept.change()
+    status()
   }
   function controls() {
     for(const name of ['undo','redo','save','open','reset','guide']) {
@@ -66,7 +82,9 @@ export function start() {
       <div class="reading" aria-live="polite">${text(raw())}</div>
       <div class="activities"><button class="main-act" type="button" data-action="evidence" ${raw()?'':'disabled'}>${w('evidence')}　↗</button>
       <button type="button" data-action="reset">${w('reset')}</button></div></section></div>
-      <div class="note"><span>${w('local')}</span><button type="button" data-action="save" data-state ${project.dirty()?'':'hidden'}>●　${w('draft')}　·　${w('save')}</button></div>`
+      <div class="note"><span data-note="text"></span><div class="activities"><button type="button" data-action="save" data-note="draft">●　${w('draft')}　·　${w('save')}</button>
+      <button type="button" data-action="keep" data-note="keep"></button></div></div>`
+    note()
     if(focus) [...surface.querySelectorAll('button')].find(b=>b.dataset.action===focus||b.dataset.code===focus)?.focus({preventScroll:true})
   }
   function select(next) {
@@ -81,7 +99,7 @@ export function start() {
     status(()=>{
       if (!receipt.confirm()) return false
       status()
-      announce('saved')
+      announce(label('saved'))
       return true
     })
   }
@@ -98,8 +116,8 @@ export function start() {
       if(project.dirty()&&!confirm(label('replace')))return
       if(!project.open(content,rev))return alert(label('changes'))
       draw()
-      status()
-      announce('restored')
+      changed()
+      announce(label('restored'))
     }catch{alert(label('invalid'))}
   })
   app.addEventListener('click',event=>{
@@ -110,6 +128,11 @@ export function start() {
     const action=b.dataset.action||b.dataset.w
     if(!action)return
     if(action==='save')return save()
+    if(action==='keep'){
+      const isOff=kept.state()==='off'
+      if(confirm(keptWords[isOff?'keepAsk':'forgetAsk'][language]))isOff?kept.turnOn():kept.turnOff()
+      return
+    }
     if(action==='play' && preview)return preview(surface,b,words())
     if(action==='open'){ticket++;picked=project.revision();chooser.click();return}
     if(action==='guide')return alert(activity.limit[language]+'\n\n'+label('fileHint'))
@@ -126,11 +149,17 @@ export function start() {
       if(!project.set(code,next))return
     }
     draw(action)
-    status()
+    changed()
   })
   window.addEventListener('hashchange',()=>{if(!assigned)select(location.hash.slice(1))})
   draw()
   status()
+  kept.open(text=>{
+    if(!project.open(text,0,false))return false
+    draw()
+    announce(label('restored'))
+    return true
+  })
   return {
     head:'#app > header',nav:[],undo:'undo',redo:'redo',save:'save',open:'open',guide:'guide',reset:'reset',
     currentCode:()=>code,reading:raw,

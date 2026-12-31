@@ -1,3 +1,5 @@
+import type { KeptState } from './kept-work'
+
 // Every string the app shows, in both languages. Add a key to both; TypeScript reports one that is missing.
 
 export type Locale = 'zh-HK' | 'en'
@@ -112,4 +114,30 @@ export function localeFrom(acceptLanguage: string | null): Locale {
 /** The text for `key` in `locale`, with `{name}` placeholders filled from `values`. */
 export function t(locale: Locale, key: Key, values: Record<string, string> = {}): string {
   return messages[locale][key].replace(/\{(\w+)\}/g, (m, name: string) => values[name] ?? m)
+}
+
+/** What an app that keeps work in the browser (lib/kept-work.ts) says of it: each state, the two buttons, and what they ask first. */
+export const keptWords: Record<KeptState | 'keep' | 'keepAsk' | 'forget' | 'forgetAsk', Record<Locale, string>> = {
+  off: { 'zh-HK': '作品只留在本頁。離開前請儲存作品檔。', en: 'Work stays on this page. Save a file before leaving.' },
+  saving: { 'zh-HK': '正在保留…', en: 'Keeping…' },
+  kept: { 'zh-HK': '已保留在這部裝置。請不時儲存作品檔作備份。', en: 'Kept on this device. Save a file now and then as a backup.' },
+  failed: { 'zh-HK': '未能在這部裝置保留。離開前請儲存作品檔。', en: 'This device could not keep your work. Save a file before leaving.' },
+  elsewhere: {
+    'zh-HK': '保留的作品已在另一個分頁改動，本頁不再自動保留。請儲存作品檔，或重新載入。',
+    en: 'The kept work was changed in another tab, so this page keeps no more. Save a file, or reload.',
+  },
+  unreadable: {
+    'zh-HK': '未能讀取這部裝置上保留的作品。如要重新保留，請先按「不再保留」。',
+    en: 'The work kept on this device cannot be read. To start again, choose “Stop keeping” first.',
+  },
+  keep: { 'zh-HK': '在這部裝置保留', en: 'Keep on this device' },
+  keepAsk: {
+    'zh-HK': '請只在自己的裝置上保留。下次在這個瀏覽器開啟時，作品會自動出現。使用同一帳戶的人會看到它，這個網站的其他 App 亦可讀取，所以不要寫下私人資料。瀏覽器可能會清除作品，請另存作品檔作備份。',
+    en: 'Only on your own device. Your work will be here the next time you open this page in this browser. Anyone who uses the same account will see it, and other apps on this website can read it, so write nothing private. The browser may clear it: save a file as a backup.',
+  },
+  forget: { 'zh-HK': '不再保留', en: 'Stop keeping' },
+  forgetAsk: {
+    'zh-HK': '要刪除這部裝置上保留的作品嗎？本頁的作品不受影響，離開前請儲存作品檔。',
+    en: 'Delete the work kept on this device? What is on this page stays. Save a file before leaving.',
+  },
 }
