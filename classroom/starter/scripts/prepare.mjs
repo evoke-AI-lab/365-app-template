@@ -34,14 +34,12 @@ for (const view of views) {
   const settings = view.constants ? JSON.parse(read(localFile(view.constants))) : {}
   const definitions = {...settings, 'process.env.NEXT_PUBLIC_BASE_PATH':base, 'process.env.NEXT_PUBLIC_365_SLUG':product.slug}
   const result = await build({
-    ...options, platform:'browser',format:'iife',bundle:true,write:false,metafile:true,
+    ...options, platform:'browser',format:'iife',bundle:true,write:false,
     entryPoints:[localFile(entry)],
     loader:{'.webp':'dataurl','.jpg':'dataurl','.png':'dataurl'},
     define:Object.fromEntries(Object.entries(definitions).map(([name,value])=>[name,JSON.stringify(value)])),
   })
   const code = result.outputFiles[0].text
-  // Kept work has one door, which asks the user first and keeps each user's apart. Nothing else opens the browser's storage.
-  if (Object.keys(result.metafile.inputs).some(file => file !== 'lib/kept-work.ts' && /\bindexedDB\b/.test(read(file)))) throw Error('Keep work in the browser through lib/kept-work.ts')
   if (/\b(?:localStorage|sessionStorage|AI_API_KEY)\b|document\.cookie|navigator\.serviceWorker|x-365-identity/.test(code)) throw Error('Do not use shared storage or server credentials in a lesson')
   const rawStyle = styles.map(f=>read(localFile(f))).join('\n')
   // Reserve the height of the authenticated bar without shrinking independent editions.

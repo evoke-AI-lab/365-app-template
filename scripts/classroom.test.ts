@@ -107,14 +107,14 @@ describe('an app that was made here', () => {
     expect(vitest()).toEqual(passed)
   }, 60_000)
 
-  it('is not built when its lesson opens the browser\'s storage by itself, past lib/kept-work.ts', () => {
+  it('does not pass them when its lesson opens the browser\'s storage by itself, past lib/kept-work.ts', () => {
     const file = join(target, 'lesson/drawing.mjs'), drawing = readFileSync(file, 'utf8')
     writeFileSync(file, `${drawing}\nindexedDB.open('mine')\n`)
-    const { status, output } = inApp(process.execPath, 'scripts/prepare.mjs')
+    const { status, output } = vitest('rules.test.ts')
     writeFileSync(file, drawing)
     expect(status).not.toBe(0)
-    expect(output).toContain('lib/kept-work.ts')
-  })
+    expect(output).toContain('lesson/drawing.mjs')
+  }, 60_000)
 
   it('passes them too when its author adds AI and says so in 365.json', () => {
     mkdirSync(join(target, 'app/api/chat'), { recursive: true })

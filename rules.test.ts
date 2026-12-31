@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest'
 import manifest from './365.json'
 import pkg from './package.json'
 
-// The rules of AGENTS.md that a machine can check: AI only on the one way that is counted, no secret in git or in the browser,
-// and the same packages for everybody. The files are the ones that git keeps or would take, so a copy without git is not checked.
+// The rules of AGENTS.md that a machine can check: AI only on the one way that is counted, a user's work kept in one way only, no
+// secret in git or in the browser, and the same packages for everybody. The files are the ones that git keeps or would take, so a
+// copy without git is not checked.
 
 const git = (...args: string[]) => execFileSync('git', args, { cwd: import.meta.dirname, encoding: 'utf8' }).split(/[\0\n]/).filter(Boolean)
 const hasGit = existsSync(join(import.meta.dirname, '.git'))
@@ -24,6 +25,9 @@ const AI_PACKAGE = /^(openai|ai|ollama|cohere-ai|groq-sdk|replicate|langchain|ll
 const AI_BY_HAND = /api\.openai\.com|openai\.azure\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|openrouter\.ai|api\.(deepseek|mistral|groq|x)\.|\/chat\/completions|\/v1\/(responses|messages|embeddings|images|audio)|\/api\/ai\/v1|\benv\.(AI|OPENAI|ANTHROPIC|GEMINI)_\w+/
 /** The functions of lib/ai.ts that ask the AI. A new one there needs its name here. */
 const ASKS_AI = /import\s*\{[^}]*\b(streamChat|chatJson)\b[^}]*\}\s*from\s*['"][^'"]*\/ai['"]/
+
+/** The browser's storage that has room for a user's work. */
+const KEEPS_WORK = /\bindexedDB\b/
 
 const SECRET = /\bsk-[A-Za-z0-9_-]{24,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[A-Z0-9]{16}\b|AccountKey=[A-Za-z0-9+/=]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|userPWD="[A-Za-z0-9]{50,}"/
 const SECRET_FOR_ALL = /NEXT_PUBLIC_(\w+_)?(KEY|SECRET|TOKEN|PASSWORD)\b/
@@ -43,6 +47,12 @@ describe.skipIf(!hasGit)('AI goes through lib/ai.ts, and so through the portal, 
     // lib/ai-route.ts asks only for a route of the app, and that one is found by itself.
     const askers = pathsWith(ASKS_AI, codeButAi).filter((path) => path !== 'lib/ai-route.ts')
     expect(manifest.usesAi, `files that ask the AI: ${askers.join(', ') || 'none'}. Correct "usesAi", not this test`).toBe(askers.length > 0)
+  })
+})
+
+describe.skipIf(!hasGit)('work stays in the browser through lib/kept-work.ts, which waits until the user wants it', () => {
+  it('no other file opens that storage', () => {
+    expect(pathsWith(KEEPS_WORK, code.filter(({ path }) => path !== 'lib/kept-work.ts'))).toEqual([])
   })
 })
 
@@ -106,6 +116,7 @@ describe('the patterns above', () => {
     ['AI_PACKAGE', AI_PACKAGE, ['openai', 'ai', '@ai-sdk/openai', '@anthropic-ai/sdk', '@google/genai', '@langchain/core'], ['next', 'jose', '@types/node']],
     ['AI_BY_HAND', AI_BY_HAND, ["fetch('https://api.openai.com/v1/responses')", 'process.env.AI_API_KEY', 'process.env.OPENAI_API_KEY'], ["fetch('/api/chat')", 'const AI_LIMIT = 3']],
     ['ASKS_AI', ASKS_AI, ["import { streamChat } from '@/lib/ai'", "import { AiError, chatJson as ask } from '../lib/ai'"], ["import { getBalance } from '@/lib/ai'", '// streamChat() asks the AI']],
+    ['KEEPS_WORK', KEEPS_WORK, ["window.indexedDB.open('mine')"], ['browserShelf(place)']],
     // In pieces, so that this file does not hold one itself.
     ['SECRET', SECRET, [`'sk-${'proj-'}${'a1B2'.repeat(8)}'`, `-----BEGIN ${'PRIVATE'} KEY-----`], ["'sk-test-key'"]],
     ['SECRET_FOR_ALL', SECRET_FOR_ALL, ['NEXT_PUBLIC_AI_KEY', 'NEXT_PUBLIC_TOKEN'], ['NEXT_PUBLIC_BASE_PATH', 'NEXT_PUBLIC_MAX_TOKENS', 'NEXT_PUBLIC_KEYBOARD']],

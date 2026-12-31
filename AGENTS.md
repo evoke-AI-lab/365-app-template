@@ -134,17 +134,17 @@ the same browser and with the same account only.
 // The page, on the server: `place` may go to the browser, `user.id` may not.
 <Activity place={placeOf(user)} />
 
-// The browser. `text` is what the app would write into a file, and `read` checks it as strictly as a file.
-const kept = keepWork(browserShelf(slug, place), (state) => show(state))
-kept.open((text) => { put(read(text)); return true }) // once, when the page opens
-kept.turnOn(text)   // the user pressed "Keep on this device"
-kept.change(text)   // after every change; it writes when the user pauses
-kept.writeNow()     // when the page is hidden (`visibilitychange`)
-kept.turnOff()      // the user pressed "Stop keeping": it is deleted
+// The browser. `text()` gives what the app would write into a file, and `read` checks it as strictly as a file.
+const kept = keepWork(browserShelf(place), text, (state) => show(keptWords[state][locale]))
+kept.open((found) => { put(read(found)); return true }) // once, when the page opens
+kept.turnOn()   // the user pressed "Keep on this device" and said yes to `keptWords.keepAsk`
+kept.change()   // after every change; it writes when the user pauses, or leaves
+kept.turnOff()  // the user pressed "Stop keeping": it is deleted
 ```
 
 - **Off until the user turns it on,** for this device: a class may share a computer, or even an account. Say then who can see it,
-  and offer to delete it on the same screen. An app from `pnpm classroom` does all this already.
+  and offer to delete it on the same screen. The words are there (`keptWords` in `lib/i18n.ts`), and an app from `pnpm classroom`
+  does all this already.
 - **Nothing private:** no name, mark, health or family matter of a pupil. Every app under 365 has the same address, so the
   scripts of each can read and delete what is here. The names keep it apart by mistake only, not from an app that means harm. An
   app that has to keep something private needs a web address of its own: ask an owner first.

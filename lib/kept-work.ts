@@ -1,3 +1,5 @@
+import { storageKey } from '@/lib/storage'
+
 // Work that stays in this browser until the next visit, for a user who asked for it: one database for each app, and in it one place
 // for each user (lib/place.ts). It is a convenience and no safe:
 // - every app under 365 has the same web address, so the scripts of all of them can read and delete what lies here;
@@ -14,19 +16,26 @@
 export type KeptState = 'off' | 'saving' | 'kept' | 'failed' | 'elsewhere' | 'unreadable'
 
 /** One user's work, as the text of the file that the app would download. `mark` is new with every writing. */
-export type Kept = { text: string; savedAt: number; mark: string }
+export type Kept = { text: string; mark: string }
 
-/** Where it lies. `next` gets what is there and says what is to be there: null for nothing, undefined for no change. No other tab comes in between. */
-export type Shelf = { change(next: (there: Kept | null) => Kept | null | undefined): Promise<void> }
+/** Where it lies. No other tab comes in between while one of these runs. */
+export type Shelf = {
+  read(): Promise<Kept | null>
+  /** Puts `kept` in the place of the work with the mark `over`, or of nothing for null. False: something else is there, and it stays. */
+  replace(over: string | null, kept: Kept): Promise<boolean>
+  clear(): Promise<void>
+}
 
 /** So long after the last change it is written: not on every key, and soon enough for somebody who closes the lid. */
 const PAUSE_MS = 1000
 
-export function keepWork(shelf: Shelf, changed: (state: KeptState) => void) {
+/** `text` gives the work as it is now. It is asked for only when something is written, so it may be long. */
+export function keepWork(shelf: Shelf, text: () => string, changed: (state: KeptState) => void) {
   let state: KeptState = 'off'
   /** Of what this page has read or written last. Another one on the shelf comes from another tab. */
   let mark: string | null = null
-  let waiting: string | null = null
+  /** The work has changed since it was last written. */
+  let waiting = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let last = Promise.resolve()
 
@@ -40,27 +49,28 @@ export function keepWork(shelf: Shelf, changed: (state: KeptState) => void) {
   const inTurn = (work: () => Promise<void>) => (last = last.then(work))
 
   async function write() {
-    if (waiting === null || (state !== 'saving' && state !== 'failed')) return
-    const kept = { text: waiting, savedAt: Date.now(), mark: `${Date.now()}-${Math.random()}` }
-    let isOurs = false
+    if (!waiting || (state !== 'saving' && state !== 'failed')) return
+    waiting = false
+    const next = `${Date.now()}-${Math.random()}`
+    let isOurs: boolean
     try {
-      await shelf.change((there) => {
-        isOurs = (there?.mark ?? null) === mark
-        return isOurs ? kept : undefined
-      })
+      isOurs = await shelf.replace(mark, { text: text(), mark: next })
     } catch {
+      waiting = true
       return say('failed')
     }
     if (!isOurs) return say('elsewhere')
-    mark = kept.mark
-    if (waiting === kept.text) waiting = null
-    say(waiting === null ? 'kept' : 'saving')
+    mark = next
+    if (!waiting) say('kept')
   }
 
-  const writeNow = () => {
+  function writeNow() {
     clearTimeout(timer)
     return inTurn(write)
   }
+
+  // A phone may close a page that is hidden without another word. (A server and most tests have no document.)
+  globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) void writeNow() })
 
   return {
     state: () => state,
@@ -70,29 +80,24 @@ export function keepWork(shelf: Shelf, changed: (state: KeptState) => void) {
      * strictly as a file that somebody chose, and throws when it is none of this app's; it gives false when the user has begun
      * already, and then the page stays as it is.
      */
-    open: (take: (text: string, savedAt: number) => boolean) => inTurn(async () => {
-      let found: Kept | null = null
-      try {
-        await shelf.change((there) => { found = there; return undefined })
-      } catch {
-        return // no storage in this browser: nothing is kept, and turning it on says so
-      }
-      const kept = found as Kept | null
+    open: (take: (text: string) => boolean) => inTurn(async () => {
+      // No storage in this browser: nothing is kept, and turning it on says so.
+      const kept = await shelf.read().catch(() => null)
       if (!kept) return
       mark = kept.mark
       let next: KeptState = 'unreadable'
       try {
-        next = take(kept.text, kept.savedAt) ? 'kept' : 'elsewhere'
+        next = take(kept.text) ? 'kept' : 'elsewhere'
       } catch {
         // stays on the shelf: a later version of the app may read it
       }
       say(next)
     }),
 
-    /** The user wants it: `text` is written at once, and every change after it. */
-    turnOn(text: string) {
+    /** The user wants it: the work is written at once, and after every change. */
+    turnOn() {
       if (state !== 'off') return last
-      waiting = text
+      waiting = true
       say('saving')
       // Asks the browser not to clear it when the disk is full. Whatever it answers, the work is written.
       navigator.storage?.persist?.().catch(() => {})
@@ -100,68 +105,85 @@ export function keepWork(shelf: Shelf, changed: (state: KeptState) => void) {
     },
 
     /** Deletes what is kept, whichever tab wrote it, and keeps no more. The work on the page stays. */
-    turnOff: () => {
+    turnOff() {
       clearTimeout(timer)
       return inTurn(async () => {
         try {
-          await shelf.change(() => null)
+          await shelf.clear()
         } catch {
           if (mark !== null) return say('failed') // it is still there
         }
-        mark = waiting = null
+        mark = null
+        waiting = false
         say('off')
       })
     },
 
-    /** Call after every change of the work, with all of it. Does nothing while it is off. */
-    change(text: string) {
+    /** Call after every change of the work. Does nothing while it is off. */
+    change() {
       if (state !== 'saving' && state !== 'kept' && state !== 'failed') return
-      waiting = text
+      waiting = true
       say('saving')
       clearTimeout(timer)
       timer = setTimeout(writeNow, PAUSE_MS)
     },
-
-    /** Writes what is still waiting. Call when the page is hidden: a phone may close it without another word. */
-    writeNow,
   }
 }
 
 const STORE = 'work'
 
-/** What another app or an older version may have put there is no kept work. */
-function toKept(value: unknown): Kept | null {
-  const { text, savedAt, mark } = (value ?? {}) as Record<string, unknown>
-  return typeof text === 'string' && typeof savedAt === 'number' && typeof mark === 'string' ? { text, savedAt, mark } : null
-}
+/**
+ * This user's place in this browser. IndexedDB, because localStorage has 5 MB for all the apps of 365 together. The mark lies beside
+ * the text, not with it: whether another tab has written is asked before every writing, and the text may have many megabytes.
+ */
+export function browserShelf(place: string): Shelf {
+  const MARK = [place, 'mark'], TEXT = [place, 'text']
+  /** What another app may have put there is no mark and no work. */
+  const textIn = ({ result }: IDBRequest<unknown>) => (typeof result === 'string' ? result : null)
 
-/** This user's place in this browser. IndexedDB, because localStorage has 5 MB for all the apps of 365 together. */
-export function browserShelf(slug: string, place: string): Shelf {
   const open = () => new Promise<IDBDatabase>((done, failed) => {
-    const asked = indexedDB.open(`365-${slug}`, 1)
+    const asked = indexedDB.open(storageKey('work'), 1)
     asked.onupgradeneeded = () => asked.result.createObjectStore(STORE)
     asked.onsuccess = () => done(asked.result)
     asked.onerror = () => failed(asked.error)
   })
+
+  /** Runs `work`, and gives its answer once the browser has stored everything. */
+  async function inStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => () => T): Promise<T> {
+    const db = await open()
+    try {
+      return await new Promise<T>((done, failed) => {
+        const turn = db.transaction(STORE, mode)
+        const answer = work(turn.objectStore(STORE))
+        turn.oncomplete = () => done(answer())
+        turn.onabort = () => failed(turn.error)
+      })
+    } finally {
+      db.close()
+    }
+  }
+
   return {
-    async change(next) {
-      const db = await open()
-      try {
-        await new Promise<void>((done, failed) => {
-          const turn = db.transaction(STORE, 'readwrite')
-          turn.oncomplete = () => done()
-          turn.onabort = () => failed(turn.error)
-          const store = turn.objectStore(STORE)
-          const read = store.get(place)
-          read.onsuccess = () => {
-            const kept = next(toKept(read.result))
-            if (kept) store.put(kept, place)
-            else if (kept === null) store.delete(place)
-          }
-        })
-      } finally {
-        db.close()
+    read: () => inStore('readonly', (store) => {
+      const mark = store.get(MARK), text = store.get(TEXT)
+      return () => {
+        const [itsMark, itsText] = [textIn(mark), textIn(text)]
+        return itsMark !== null && itsText !== null ? { text: itsText, mark: itsMark } : null
       }
-    },
+    }),
+    replace: (over, kept) => inStore('readwrite', (store) => {
+      const mark = store.get(MARK), isOurs = () => textIn(mark) === over
+      mark.onsuccess = () => {
+        if (!isOurs()) return
+        store.put(kept.text, TEXT)
+        store.put(kept.mark, MARK)
+      }
+      return isOurs
+    }),
+    clear: () => inStore('readwrite', (store) => {
+      store.delete(MARK)
+      store.delete(TEXT)
+      return () => {}
+    }),
   }
 }
