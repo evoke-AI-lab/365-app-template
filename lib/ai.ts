@@ -122,8 +122,8 @@ const parseJson = (text: unknown): unknown => {
 
 /**
  * The one place that calls an AI service. Under the portal that is the portal's AI gateway, with the user's identity token: the
- * portal decides the model (a call may name one), holds the key and counts the use. Standalone it is your own OpenAI-compatible service (AI_BASE_URL,
- * AI_API_KEY, AI_MODEL). Gives an answer that is ok, or throws `AiError`.
+ * portal decides the model (a call may name one), holds the key and counts the use. Standalone it is your own
+ * OpenAI-compatible service (AI_BASE_URL, AI_API_KEY, AI_MODEL). Gives an answer that is ok, or throws `AiError`.
  */
 async function callAi(user: AppUser, body: { messages: ChatMessage[]; stream: boolean; response_format?: object }, { maxTokens, signal, model }: Options): Promise<Response> {
   const { url, key, own, detail } = target(user)
@@ -161,7 +161,10 @@ export async function getBalance(user: AppUser): Promise<{ leftPercent: number }
   }
 }
 
-/** `own`: what a service of one's own has to be told, and `detail`: the one it knows. Standalone only: under the portal it decides these itself, but a call may name a model. */
+/**
+ * `own`: what a service of one's own has to be told, and `detail`: the one it knows. Standalone only: under the portal it
+ * decides these itself, but a call may name a model.
+ */
 type Target = { url: string; key: string; own?: { model: string; reasoning_effort?: string }; detail?: string }
 
 /** Every picture with this `detail`, for a service that does not know `original`. */
