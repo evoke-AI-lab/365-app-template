@@ -83,6 +83,26 @@ describe('streamChat', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('portal mode asks for the model that the app names, and for none when it names none or an empty one', async () => {
+    portalMode()
+    const sent = async (opts: { model?: string }) => {
+      fetchMock.mockReset().mockResolvedValue(sse(['data: [DONE]\n\n']))
+      await readAll(await streamChat(portalUser, hello, { ...limits, ...opts }))
+      return sentBody()
+    }
+    const unnamed = { messages: hello, stream: true, max_completion_tokens: 50 }
+    expect(await sent({ model: 'gpt-6-luna' })).toEqual({ model: 'gpt-6-luna', ...unnamed })
+    expect(await sent({})).toEqual(unnamed)
+    expect(await sent({ model: '' })).toEqual(unnamed)
+  })
+
+  it('standalone mode asks for AI_MODEL, whatever model the app names', async () => {
+    standaloneMode()
+    fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
+    await readAll(await streamChat(localUser, hello, { ...limits, model: 'gpt-6-luna' }))
+    expect(sentBody()).toEqual({ model: 'mock-1', messages: hello, stream: true, max_completion_tokens: 50 })
+  })
+
   it('standalone mode calls AI_BASE_URL with AI_API_KEY and AI_MODEL', async () => {
     standaloneMode()
     fetchMock.mockResolvedValue(sse(['data: [DONE]\n\n']))
@@ -262,6 +282,13 @@ describe('chatJson', () => {
       response_format: { type: 'json_schema', json_schema: { name: 'quiz', strict: true, schema } },
       max_completion_tokens: 300,
     })
+  })
+
+  it('asks the portal for the model that the app names', async () => {
+    portalMode()
+    answers({ message: { content: '{"question":"1+1?","answer":2}' } })
+    await ask({ model: 'gpt-6-luna' })
+    expect(sentBody().model).toBe('gpt-6-luna')
   })
 
   it.each([
