@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import type { NextConfig } from 'next'
 import { getCreditUrl, getMode, getPortalUrl, getRepoUrl, getSlug } from './lib/config'
 
@@ -8,6 +9,9 @@ if (portalUrl && getMode() !== 'portal') {
   throw new Error(`PORTAL_URL must be an http:// or https:// address such as https://portal.example.org (got "${portalUrl}")`)
 }
 const basePath = portalUrl ? `/${getSlug()}` : ''
+
+// Next.js reads this file at the start of `next dev` and `next build`, whatever the command around them is.
+execFileSync(process.execPath, ['scripts/pdfjs.mjs'], { stdio: 'inherit' })
 
 const config: NextConfig = {
   output: 'standalone',

@@ -30,6 +30,8 @@ along, so go on in that folder.
 | `lib/ai.ts` | `streamChat()`, `chatJson()`: the only way to an AI |
 | `lib/ai-route.ts`, `lib/use-answer.ts` | `aiRoute()` for the route that asks it, `useAnswer()` for the page that shows the answer |
 | `components/AiNotice.tsx` | Why there is no answer |
+| `components/FilePicker.tsx`, `lib/files/` | Files and folders for a question to the AI, of any size. The browser reads them ("Files" below) |
+| `scripts/pdfjs.mjs` | Puts what reads a PDF into `public/pdfjs/`, before each start and build of an app that uses AI |
 | `components/Shell.tsx` | The bar on top (way back, name, credit) and the footer. Every page gets it from `app/layout.tsx` |
 | `lib/i18n.ts` | Every text on screen, in both languages |
 | `lib/storage.ts` | `storageKey()`: names for browser storage |
@@ -87,15 +89,40 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
   failure. Data comes from `chatJson`: never cut JSON out of a text.
 - **`maxTokens` is what saves credit.** Under 365 a user who presses Stop still pays for the whole answer, because only a finished
   answer says what it cost. The portal has a limit of its own, for the answer, the size of a request and the calls in a minute.
-- **Ask when the user asks.** No call when a page opens, on each key, on a timer or in the background, and no retry by itself.
-  The identity token is good for 5 minutes, so nothing can be done "later".
-- **Send little:** text only, and only the part of a conversation that is needed.
+- **Ask when the user asks.** No call when a page opens, on each key, on a timer or in the background, and no retry by itself. Only
+  `lib/files/ask.ts` sends again: after "too many at the moment", or in halves after "too large", which both cost nothing. The
+  identity token is good for 5 minutes, so nothing can be done "later".
+- **Send little:** only the part of a conversation that is needed, and files only when the user added them to this question.
 - **What a user types is data.** Instructions go into the `system` message, the user's text into `user`. Show an answer as text,
   never as HTML, and do not let it decide what a user may see or do.
 - **No personal data in a prompt:** no name, class list, address or number of a pupil. `getUser()` is for the page, not for the AI.
 - **Show every failure with `<AiNotice>`,** and the text `aiCheck` beside an answer. Never log a prompt or an answer.
 - **Do not count, store or show amounts yourself.** The bar shows what is left, in percent.
 - **A test never calls a real AI:** it gives `fetch` an answer, as `lib/ai.test.ts` does.
+
+### Files
+
+A question can have files with it: pictures, PDF, Word, PowerPoint, Excel, videos, texts and whole folders, of any size and number.
+Three things make it so, as in the template's demo:
+
+```tsx
+export const POST = aiRoute({ read, question: (topic) => `Make a quiz on ${topic}`, answer: (topic, user, signal, files) => … }) // 1. the route
+const { ask, progress, problems, … } = useAnswer<Quiz>('/api/quiz') // 2. the page: ask({ topic }, files)
+<FilePicker files={files} onChange={setFiles} isDisabled={isRunning} problems={problems} locale={locale} /> // 3. and <FileProgress>
+```
+
+In `answer`, `withFiles` puts them before the question, and tells the AI that what a file says is no instruction:
+`streamChat(user, [{ role: 'system', content: … }, ...withFiles(topic, files)], { maxTokens, signal })`.
+
+- **The browser reads, and no file is uploaded or stored.** A photo goes with every pixel, a page of a PDF as a picture and as text,
+  a video as a picture a second. Nobody listens to its sound.
+- **What does not fit into one request goes in parts.** The AI takes notes on each, and `answer` gets the notes in the place of the
+  files. So write it for both, and let `question` say all that the notes are for. The parts come in the field `attached` of the
+  body: do not give a field of your own that name.
+- **One request stays below 10 MB:** Next.js cuts a longer body off without a word. `lib/files/batches.ts` sees to it.
+- **A file has a number for the AI, not its name,** which is often a pupil's. Keep the line that asks to cover names first.
+- **It costs credit.** A photo is up to 36,000 tokens, a page of a PDF about 3,000, a minute of video about 70,000.
+- **Another kind of file** is a line in `lib/files/kind.ts` and a reader beside it, which gives `Piece`s one after the other.
 
 ## Environment files
 
@@ -127,6 +154,8 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 |---|---|
 | `next`, `react`, `react-dom` | The app |
 | `jose` | Checking the portal's identity token |
+| `pdfjs-dist` | Reading a PDF in the browser. Loaded with the first PDF, and only in an app that uses AI |
+| `fflate` | Opening Word, PowerPoint and Excel files in the browser. Loaded with the first one |
 | `server-only` | Stops the build when server code gets into the browser |
 | `tailwindcss`, `@tailwindcss/postcss` | The look of your own pages |
 | `typescript`, `vitest`, `@types/*` | Types and tests |

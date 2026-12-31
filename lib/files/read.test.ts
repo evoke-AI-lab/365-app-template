@@ -1,0 +1,44 @@
+import { strToU8, zipSync } from 'fflate'
+import { describe, expect, it } from 'vitest'
+import { NothingToRead, labelOf, readFiles } from './read'
+import type { Piece, Why } from './types'
+
+const chosen = (name: string, content: BlobPart) => ({ file: new File([content], name), path: `1A/${name}` })
+const word = zipSync({ 'word/document.xml': strToU8('<w:p><w:t>Hello</w:t></w:p>') }) as Uint8Array<ArrayBuffer>
+
+async function read(files: ReturnType<typeof chosen>[], question = 'What is this?') {
+  const pieces: Piece[] = []
+  const problems: [number, Why][] = []
+  const error = await (async () => {
+    for await (const piece of readFiles(files, question, { onFile() {}, onProblem: (n, why) => problems.push([n, why]) })) pieces.push(piece)
+  })().catch((e: unknown) => e)
+  return { pieces, problems, error }
+}
+
+describe('readFiles', () => {
+  it('gives what is in the files, in their order, by their numbers and not by their names', async () => {
+    const { pieces, problems, error } = await read([chosen('Chan Tai Man.txt', 'my essay'), chosen('Lee.docx', word)])
+    expect(pieces).toEqual([{ label: 'File 1', text: 'my essay' }, { label: 'File 2', text: 'Hello' }])
+    expect([problems, error]).toEqual([[], undefined])
+  })
+
+  it('goes on after a file that it cannot read, tells the visitor why, and tells the AI that something is missing', async () => {
+    const { pieces, problems, error } = await read([chosen('a.txt', ''), chosen('b.zip', 'PK\x03\x04'), chosen('c.docx', word.slice(0, 40)), chosen('d.txt', 'read me')])
+    expect(problems).toEqual([[1, 'empty'], [2, 'unsupported'], [3, 'damaged']])
+    expect(pieces.at(0)).toEqual({ label: 'File 1 could not be read to its end' })
+    expect(pieces.at(-1)).toEqual({ label: 'File 4', text: 'read me' })
+    expect(error).toBeUndefined()
+  })
+
+  it('ends with an error when nothing could be read at all', async () => {
+    expect((await read([chosen('a.txt', '')])).error).toBeInstanceOf(NothingToRead)
+  })
+})
+
+describe('labelOf', () => {
+  it('has the name of a file only when the visitor wrote it in the question', () => {
+    expect(labelOf(2, 'Budget 2027.xlsx', 'Add up budget 2027, please')).toBe('File 2 (Budget 2027.xlsx)')
+    expect(labelOf(2, 'Budget 2027.xlsx', 'Add up the second file')).toBe('File 2')
+    expect(labelOf(3, 'a.txt', 'Is this a poem?')).toBe('File 3')
+  })
+})

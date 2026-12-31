@@ -59,7 +59,9 @@ async function create({type,slug,day,target}) {
   // The generated classroom has no model calls. Never copy the demo chat route.
   for(const name of ['rules.test.ts','.cursor/rules/365-app.mdc',
      'lib/ai-route.ts','lib/ai-route.test.ts','lib/use-answer.ts','lib/use-answer.test.ts',
-     'components/AiNotice.tsx','components/AiNotice.test.ts']) {
+     'components/AiNotice.tsx','components/AiNotice.test.ts',
+     // What lets a question to the AI take files. Without AI none of it reaches a browser.
+     'components/FilePicker.tsx','scripts/pdfjs.mjs',...readdirSync(join(root,'lib/files')).map(name=>'lib/files/'+name)]) {
     const file=join(root,name)
     if(lstatSync(file,{throwIfNoEntry:false})) add(file,name)
   }

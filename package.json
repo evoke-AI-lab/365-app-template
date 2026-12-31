@@ -19,11 +19,16 @@
     "onlyBuiltDependencies": [
       "sharp",
       "esbuild"
+    ],
+    "ignoredOptionalDependencies": [
+      "@napi-rs/canvas"
     ]
   },
   "dependencies": {
+    "fflate": "0.8.4",
     "jose": "6.3.1",
     "next": "16.5.3",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"

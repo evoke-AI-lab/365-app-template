@@ -90,6 +90,25 @@ App 有兩種執行方式：
 
 要用的只有五件：`aiRoute()` 建立 route，裏面用 `streamChat()` 取得文字，或用 `chatJson()` 按 JSON schema 取得資料（例如一份測驗）；在瀏覽器用 `useAnswer()` 顯示答案，用 `<AiNotice>` 說明為甚麼沒有答案。例子見 `app/api/chat/route.ts` 和 `app/DemoForm.tsx`，規則見 `AGENTS.md` 的「AI」。
 
+#### 圖片、資料夾、PDF、Office 檔案和影片
+
+用戶可以把檔案或整個資料夾加到問題裏，大小和數目不限。示範頁已經做好：在 route 加 `question`，在頁面用 `<FilePicker>`，再呼叫 `ask(body, files)`。
+
+| 檔案 | AI 得到甚麼 |
+|---|---|
+| 相片、截圖 | 全部像素（最多約 3,000 萬），所以細字也看得清。拍攝地點等資料不會送出 |
+| PDF | 每頁一張圖，連同頁上的文字；掃描本會用較高解像度 |
+| Word、PowerPoint、Excel | 文字、表格、圖表的數字、講者備註和裏面的圖片 |
+| 影片 | 每秒一張畫面，一段影片最多 300 張，並附時間。聲音不會讀 |
+| 文字、CSV、程式碼 | 原文，包括 Big5 和 UTF-16 |
+
+- **檔案由瀏覽器讀取，** 不會上傳到 App 的伺服器儲存。送出的只有讀到的圖片和文字，經 App 和 365 去到 OpenAI。
+- **一次放不下就分開送。** AI 先為每一部分寫筆記，最後按筆記回答。中途失敗的話，再按一次「傳送」會由未讀的部分繼續，已讀的不用再付。
+- **AI 只知道檔案的編號，** 不知道檔案名稱，除非用戶在問題中寫出名稱，因為檔案名稱常常是學生姓名。
+- **讀不到的檔案** 會在旁邊寫明原因，其他照讀。舊版 Office（`.doc`、`.xls`、`.ppt`）、有密碼的檔案和錄音不支援。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
+- **獨立模式：** 模型要懂得看圖。`gpt-6-luna` 可以。模型不認識 `detail: original` 的話，在環境變數設 `AI_PICTURE_DETAIL=high`。
+- **沒有用 AI 的 App** 也帶着這些程式碼，但不會送到瀏覽器：`usesAi` 是 `false` 時，建置不會放入讀 PDF 的檔案。
+
 ### 二、放進 365
 
 1. **填好 `365.json`。** 入口網站會讀這個檔案來填表。
@@ -309,6 +328,25 @@ The browser calls a route of the app, the route calls `lib/ai.ts`, and that call
 So under 365 an app does not count, store or show use: the bar on top shows what percentage the user has left, and 365's "Credit and usage" page the rest. A call that goes past `lib/ai.ts` (with OpenAI's SDK, for example) is not counted, so do not make one.
 
 There are only five things to use: `aiRoute()` makes the route, and in it `streamChat()` gets a text, or `chatJson()` gets data in the shape of a JSON schema (a quiz, for example); in the browser `useAnswer()` shows the answer, and `<AiNotice>` says why there is none. See `app/api/chat/route.ts` and `app/DemoForm.tsx` for an example, and "AI" in `AGENTS.md` for the rules.
+
+#### Pictures, folders, PDF, Office files and video
+
+A user can add files or a whole folder to a question, of any size and number. The demo page has it all: `question` in the route, `<FilePicker>` on the page, and `ask(body, files)`.
+
+| File | What the AI gets |
+|---|---|
+| Photo, screenshot | Every pixel (up to about 30 million), so that small print can be read. Where it was taken is not sent |
+| PDF | A picture of each page, and the text on it; a scan at a higher resolution |
+| Word, PowerPoint, Excel | The text, tables, the numbers of charts, speaker's notes, and the pictures inside |
+| Video | A picture a second, at most 300 for one video, each with its time. The sound is not read |
+| Text, CSV, code | As it is, also in Big5 and UTF-16 |
+
+- **The browser reads the files.** None is stored on the app's server. Only the pictures and texts that were read are sent, through the app and 365, to OpenAI.
+- **What does not fit into one request goes in parts.** The AI takes notes on each part, and answers from the notes. After a failure, "Send" goes on with the parts that are missing; what was read is not paid for again.
+- **The AI knows a file by its number,** and by its name only when the user writes the name in the question, because the name is often a pupil's.
+- **A file that cannot be read** says why beside it, and the others are read. Old Office files (`.doc`, `.xls`, `.ppt`), files with a password and sound recordings are not supported. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
+- **Standalone:** the model has to understand pictures. `gpt-6-luna` does. If yours does not know `detail: original`, set `AI_PICTURE_DETAIL=high` in the environment.
+- **An app without AI** has this code too, but no browser gets it: with `usesAi` set to `false` the build leaves out what reads a PDF.
 
 ### 2. Put it into 365
 

@@ -1,7 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { askAboutFiles } from '@/lib/files/ask'
+import { NothingToRead, readFiles } from '@/lib/files/read'
+import type { Attached, Chosen, Why } from '@/lib/files/types'
 
 /**
  * Post `body` to one of this app's own routes (lib/ai-route.ts), and `show` its answer: a text again and again as it grows, or
@@ -30,26 +33,64 @@ export async function readAnswer(path: `/api/${string}`, body: unknown, signal: 
   }
 }
 
+/** How far the reading of the files has come: which one of how many, and of how many parts there are notes. */
+export type Progress = { file: number; files: number; notes: number }
+
+/** What the last question was, and the notes on the parts of its files, so that the same one goes on where it stopped. */
+type Kept = { question: string; files: Chosen[]; notes: Map<number, string> }
+
+const areSame = (some: Chosen[], others: Chosen[]) => some.length === others.length && some.every(({ file }, n) => file === others[n].file)
+
 /**
  * The AI's answer from one of this app's own routes, for a client component. A route with `streamChat` gives a text that grows
- * while the reader watches; one with `chatJson` gives your type: `useAnswer<Quiz>('/api/quiz')`.
+ * while the reader watches; one with `chatJson` gives your type: `useAnswer<Quiz>('/api/quiz')`. `ask(body, files)` asks about
+ * files too, of any size and number (components/FilePicker.tsx), when the route has a `question`.
  */
 export function useAnswer<T = string>(path: `/api/${string}`) {
   const router = useRouter()
   const [answer, setAnswer] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState<AbortController | null>(null)
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const [problems, setProblems] = useState<ReadonlyMap<File, Why>>(new Map())
+  const kept = useRef<Kept | null>(null)
 
-  async function ask(body: unknown) {
+  async function ask(body: object, files: Chosen[] = []) {
     if (running) return
     const run = new AbortController()
     setRunning(run)
     setAnswer(null)
     setError(null)
-    setError(await readAnswer(path, body, run.signal, (a) => setAnswer(a as T)))
+    setProblems(new Map())
+    const show = (a: unknown) => {
+      setProgress(null)
+      setAnswer(a as T)
+    }
+    setError(await (files.length === 0 ? readAnswer(path, body, run.signal, show) : askWith(files, body, run.signal, show)))
+    setProgress(null)
     setRunning(null)
     router.refresh() // the AI credit in the top bar has changed
   }
 
-  return { answer, error, isRunning: running !== null, ask, stop: () => running?.abort() }
+  async function askWith(files: Chosen[], body: object, signal: AbortSignal, show: (answer: unknown) => void): Promise<string | null> {
+    const question = JSON.stringify(body)
+    if (kept.current?.question !== question || !areSame(kept.current.files, files)) kept.current = { question, files, notes: new Map() }
+    const { notes } = kept.current
+    setProgress({ file: 1, files: files.length, notes: notes.size })
+    const code = await askAboutFiles({
+      pieces: readFiles(files, question, {
+        onFile: (file) => setProgress((p) => p && { ...p, file }),
+        onProblem: (n, why) => setProblems((known) => new Map(known).set(files[n - 1].file, why)),
+      }),
+      send: (step, parts, showIt) => readAnswer(path, { ...body, attached: { step, parts } satisfies Attached }, signal, showIt),
+      show,
+      notes,
+      onNotes: (done) => setProgress((p) => p && { ...p, notes: done }),
+      signal,
+    }).catch((e: unknown) => (e instanceof NothingToRead ? 'files_unreadable' : 'error'))
+    if (code === null && !signal.aborted) kept.current = null // answered: the same question again is a new one
+    return code
+  }
+
+  return { answer, error, progress, problems, isRunning: running !== null, ask, stop: () => running?.abort() }
 }
