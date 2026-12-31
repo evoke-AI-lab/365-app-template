@@ -30,6 +30,10 @@ describe('kindOf', () => {
     for (const name of ['old.doc', 'locked.docx', 'download']) expect(why(name, '\xd0\xcf\x11\xe0')).toBe('oldOffice')
   })
 
+  it('knows an RTF file, which a Mac or an old program may have called a Word file', () => {
+    for (const name of ['letter.rtf', 'letter.doc']) expect(why(name, '{\\rtf1\\ansi')).toBe('rtf')
+  })
+
   it('takes what looks like text as text, code and Big5 too, and nothing else', () => {
     expect(why('notes', 'Hello\r\n\tworld')).toBe('text')
     expect(why('main.ts', 'export const a = 1\n', 'video/mp2t')).toBe('text')
@@ -38,7 +42,6 @@ describe('kindOf', () => {
     expect(why('song.mp3', 'ID3\x04\0\0\0', 'audio/mpeg')).toBe('no: unsupported')
     expect(why('song.m4a', '\0\0\0\x20ftypM4A ')).toBe('no: unsupported')
     expect(why('program.exe', 'MZ\x90\0\x03')).toBe('no: unsupported')
-    expect(why('letter.rtf', '{\\rtf1')).toBe('no: unsupported')
     expect(why('drawing.svg', '<svg xmlns="…">', 'image/svg+xml')).toBe('picture')
   })
 

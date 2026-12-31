@@ -2,7 +2,7 @@ import { FileProblem } from './types'
 
 export type OfficeKind = 'word' | 'slides' | 'sheet'
 /** What is read whole, and is made of sections. */
-export type DocumentKind = OfficeKind | 'oldOffice'
+export type DocumentKind = OfficeKind | 'oldOffice' | 'rtf'
 export type Kind = 'picture' | 'pdf' | DocumentKind | 'video' | 'text'
 
 /** How much of a file `kindOf` has to see. */
@@ -33,7 +33,7 @@ export function kindOf(name: string, type: string, head: Uint8Array): Kind {
   if (brand) return /^(hei|hev|mif1|msf1|avi)/.test(brand) ? 'picture' : /^M4[AB]/.test(brand) ? unsupported() : 'video'
   if (start.startsWith('\x1aE\xdf\xa3') || /^RIFF[^]{4}AVI /.test(start)) return 'video'
   if (lower.endsWith('.svg') || type === 'image/svg+xml') return 'picture'
-  if (start.startsWith('{\\rtf')) unsupported()
+  if (start.startsWith('{\\rtf')) return 'rtf'
   if (looksLikeText(head)) return 'text'
   if (type.startsWith('image/')) return 'picture'
   return type.startsWith('video/') ? 'video' : unsupported()

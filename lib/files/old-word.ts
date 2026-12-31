@@ -1,4 +1,5 @@
 import type { Bytes } from './bytes'
+import { Lines, once } from './lines'
 import { marksOf, type Paragraph } from './old-word-marks'
 import { textSections, type Section } from './section'
 import { FileProblem } from './types'
@@ -17,8 +18,8 @@ const PARTS = ['text', 'footnotes', 'headers', 'macros', 'comments', 'endnotes',
 /** What stands in the text in the place of something else. The first ones are Word's own. */
 const CELL_END = '\x07', LINE = '\v', PAGE_END = '\f', COLUMN_END = '\x0e', PARAGRAPH_END = '\r'
 const FIELD = '\x13', FIELD_RESULT = '\x14', FIELD_END = '\x15', HYPHEN = '\x1e'
-/** These two no text can have. A heading ends with the second one and those that follow it, by its level. */
-const ROW_END = '\ufdd0', HEADING_END = 0xfdd0
+/** These no text can have: the end of a row and of a paragraph in a cell, and after the last one those of headings by their level. */
+const ROW_END = '\ufdd0', IN_CELL = '\ufdd1', HEADING_END = 0xfdd1
 
 /** What a Word 97–2003 file says. `stream` gives the others beside `word`, its main one. Throws `FileProblem`. */
 export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | undefined): Section[] {
@@ -41,9 +42,6 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
     ['comments', parts.comments],
   ])
 }
-
-/** The first page, the even and the odd ones have headers of their own, which mostly say the same. */
-const once = (text: string) => [...new Set(text.split('\n').filter(Boolean))].join('\n')
 
 /**
  * All characters of the file, each at its own place, because the parts are counted in characters: one that nobody sees is there as
@@ -83,21 +81,17 @@ function marked(c: string, at: number, marks: ReturnType<typeof marksOf>): strin
 function ending(c: string, { end, isInTable, heading }: Paragraph): string {
   if (end === 'row') return ROW_END
   if (end === 'cell' || c === CELL_END) return CELL_END
-  if (isInTable) return ' '
+  if (isInTable) return IN_CELL
   return heading ? String.fromCharCode(HEADING_END + heading) : c
 }
 
-/** The text of one part as the other readers give it: a paragraph is a line, the cells of a table are apart by a tab. */
+/** The text of one part, with what fields say and not how they are made. */
 function readable(part: string): string {
-  let text = ''
-  let line = ''
+  const lines = new Lines()
   const fields: boolean[] = [] // for each field that is open, whether its code is being read, and not its result
   let codes = 0
-  const end = (last: string) => {
-    text += line + last
-    line = ''
-  }
   for (const c of part) {
+    const level = c.charCodeAt(0) - HEADING_END
     if (c === FIELD) {
       fields.push(true)
       codes++
@@ -105,13 +99,12 @@ function readable(part: string): string {
       if (fields.pop()) codes--
       if (c === FIELD_RESULT) fields.push(false)
     } else if (codes > 0) continue
-    else if (c === CELL_END) line = `${line.replace(/ $/, '')}\t`
-    else if (c === PARAGRAPH_END || c === LINE || c === PAGE_END || c === COLUMN_END || c === ROW_END) end('\n')
-    else if (c > ROW_END && c.charCodeAt(0) <= HEADING_END + 9) {
-      line = line.trim() && `${'#'.repeat(Math.min(6, c.charCodeAt(0) - HEADING_END))} ${line}`
-      end('\n')
-    } else if (c === HYPHEN) line += '-'
-    else if (c >= ' ' || c === '\t') line += c
+    else if (c === CELL_END) lines.endCell()
+    else if (c === IN_CELL) lines.endInCell()
+    else if (c === PARAGRAPH_END || c === LINE || c === PAGE_END || c === COLUMN_END || c === ROW_END) lines.end()
+    else if (level >= 1 && level <= 9) lines.end(level)
+    else if (c === HYPHEN) lines.add('-')
+    else if (c >= ' ' || c === '\t') lines.add(c)
   }
-  return (text + line).trim() // a footnote begins with the tab after its number
+  return lines.whole()
 }
