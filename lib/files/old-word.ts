@@ -113,5 +113,5 @@ function readable(part: string): string {
     } else if (c === HYPHEN) line += '-'
     else if (c >= ' ' || c === '\t') line += c
   }
-  return text + line
+  return (text + line).trim() // a footnote begins with the tab after its number
 }
