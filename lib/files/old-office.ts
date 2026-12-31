@@ -1,5 +1,6 @@
 import { openCompound } from './compound'
 import { oldSheetSections } from './old-sheet'
+import { oldSlideSections } from './old-slides'
 import { oldWordSections } from './old-word'
 import type { Reading } from './section'
 import { FileProblem } from './types'
@@ -17,5 +18,7 @@ export function readOldOffice(file: Uint8Array): Reading {
   // A file for Excel 5 and 97 alike has both, and the second one has Unicode.
   const book = stream('Workbook') ?? stream('Book')
   if (book) return { sections: oldSheetSections(book) }
+  const slides = stream('PowerPoint Document')
+  if (slides) return { sections: oldSlideSections(slides, stream('Current User')) }
   throw new FileProblem('unsupported')
 }
