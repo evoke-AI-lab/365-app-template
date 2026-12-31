@@ -18,4 +18,8 @@ describe('tokensOf', () => {
     expect(text).toContainEqual({ kind: 'text', text: '1 < 2 && 中文 &unknown; &#x7FFFFF;', inside: 't' })
     expect(text).toContainEqual({ kind: 'text', text: '<b>', inside: 't' })
   })
+
+  it('comes to an end soon with what never ends: a comment, a tag or a text that nothing closes, a hundred thousand times', () => {
+    for (const some of ['<!--', '<![CDATA[', '<!', '<', '</', '<a b="', '<a ']) expect([...tokensOf(some.repeat(100_000))].length, some).toBeLessThan(200_001)
+  }, 2000)
 })

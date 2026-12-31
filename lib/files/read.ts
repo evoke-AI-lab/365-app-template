@@ -58,6 +58,7 @@ async function* readFile(file: File, label: string): AsyncGenerator<Piece> {
 async function readingOf(kind: DocumentKind, bytes: Uint8Array): Promise<Reading> {
   if (kind === 'oldOffice') return (await import('./old-office')).readOldOffice(bytes)
   if (kind === 'rtf') return (await import('./rtf')).readRtf(bytes)
+  if (kind === 'openDocument') return (await import('./open-document')).readOpenDocument(bytes)
   return (await import('./office')).readOffice(kind, bytes)
 }
 

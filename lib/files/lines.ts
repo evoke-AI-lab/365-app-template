@@ -22,6 +22,11 @@ export class Lines {
     this.line = `${this.line.replace(/ $/, '')}\t`
   }
 
+  /** Whether a paragraph has begun and not ended. */
+  hasBegun(): boolean {
+    return this.line.trim() !== ''
+  }
+
   whole(): string {
     return (this.text + this.line).trim()
   }

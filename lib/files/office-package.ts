@@ -1,6 +1,6 @@
-import { strFromU8, unzipSync } from 'fflate'
-import { FileProblem } from './types'
+import { strFromU8 } from 'fflate'
 import { tokensOf } from './xml'
+import { unzipped } from './zip'
 
 /** What a Word, PowerPoint or Excel file has inside: a zip of XML parts and pictures, which name each other by ids. */
 export interface OfficePackage {
@@ -14,16 +14,11 @@ export interface OfficePackage {
 
 /** Throws `FileProblem` when it is no such file. */
 export function openOffice(file: Uint8Array): OfficePackage {
-  let parts: Record<string, Uint8Array>
-  try {
-    parts = unzipSync(file, { filter: ({ name }) => /\.(xml|rels)$/i.test(name) })
-  } catch {
-    throw new FileProblem('damaged')
-  }
+  const parts = unzipped(file, (path) => /\.(xml|rels)$/i.test(path))
   const xml = (path: string) => (parts[path] ? strFromU8(parts[path]) : '')
   return {
     xml,
-    bytes: (path) => unzipSync(file, { filter: ({ name }) => name === path })[path] as Uint8Array<ArrayBuffer> | undefined,
+    bytes: (path) => unzipped(file, (name) => name === path)[path],
     named(path) {
       const [, folder, name] = /^(.*\/)?([^/]+)$/.exec(path)!
       const found = new Map<string, string>()

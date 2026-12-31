@@ -2,7 +2,7 @@ import { FileProblem } from './types'
 
 export type OfficeKind = 'word' | 'slides' | 'sheet'
 /** What is read whole, and is made of sections. */
-export type DocumentKind = OfficeKind | 'oldOffice' | 'rtf'
+export type DocumentKind = OfficeKind | 'oldOffice' | 'rtf' | 'openDocument'
 export type Kind = 'picture' | 'pdf' | DocumentKind | 'video' | 'text'
 
 /** How much of a file `kindOf` has to see. */
@@ -13,6 +13,10 @@ const OFFICE: [OfficeKind, RegExp][] = [
   ['slides', /\.(pptx|pptm|ppsx|ppsm|potx|potm)$|presentationml/],
   ['sheet', /\.(xlsx|xlsm|xltx|xltm)$|spreadsheetml/],
 ]
+
+/** Such a file says what it is as the first thing in its zip, unless somebody packed it again. */
+const OPEN_DOCUMENT = /^PK\x03\x04[^]{26,100}application\/vnd\.oasis\.opendocument\.(text|spreadsheet|presentation)/
+const OPEN_DOCUMENT_NAME = /\.(odt|ott|odm|ods|ots|odp|otp)$|opendocument\.(text|spreadsheet|presentation)/
 
 /**
  * What a file is, by how it begins, and by its name only where that does not settle it: a name can be wrong, and a phone gives
@@ -25,7 +29,8 @@ export function kindOf(name: string, type: string, head: Uint8Array): Kind {
   const start = String.fromCharCode(...head.subarray(0, 1024))
 
   if (start.includes('%PDF-')) return 'pdf'
-  if (start.startsWith('PK\x03\x04')) return office ?? unsupported()
+  if (OPEN_DOCUMENT.test(start)) return 'openDocument'
+  if (start.startsWith('PK\x03\x04')) return office ?? (OPEN_DOCUMENT_NAME.test(lower) || OPEN_DOCUMENT_NAME.test(type) ? 'openDocument' : unsupported())
   // The container of the old Office files, and of a new one with a password. Which it is stands further inside.
   if (start.startsWith('\xd0\xcf\x11\xe0')) return 'oldOffice'
   if (/^(\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\0|MM\0\*)/.test(start) || /^RIFF[^]{4}WEBP/.test(start)) return 'picture'

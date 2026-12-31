@@ -34,6 +34,14 @@ describe('kindOf', () => {
     for (const name of ['letter.rtf', 'letter.doc']) expect(why(name, '{\\rtf1\\ansi')).toBe('rtf')
   })
 
+  it('knows an OpenDocument file by what its zip says first, and by its name when it was packed again', () => {
+    const packed = (kind: string) => `PK\x03\x04${'\x00'.repeat(26)}mimetypeapplication/vnd.oasis.opendocument.${kind}`
+    for (const kind of ['text', 'spreadsheet', 'presentation', 'text-template']) expect(why('download', packed(kind)), kind).toBe('openDocument')
+    expect(why('sent as.docx', packed('text'))).toBe('openDocument')
+    expect(why('marks.ODS', 'PK\x03\x04')).toBe('openDocument')
+    expect(why('drawing.odg', packed('graphics'))).toBe('no: unsupported')
+  })
+
   it('takes what looks like text as text, code and Big5 too, and nothing else', () => {
     expect(why('notes', 'Hello\r\n\tworld')).toBe('text')
     expect(why('main.ts', 'export const a = 1\n', 'video/mp2t')).toBe('text')
