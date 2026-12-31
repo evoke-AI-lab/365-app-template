@@ -26,6 +26,7 @@ describe('kindOf', () => {
     expect(why('報告.docx', 'PK\x03\x04')).toBe('word')
     expect(why('Slides.PPTX', 'PK\x03\x04')).toBe('slides')
     expect(why('download', 'PK\x03\x04', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')).toBe('sheet')
+    expect(why('letter.doc', 'PK\x03\x04')).toBe('word')
     expect(why('all.zip', 'PK\x03\x04')).toBe('no: unsupported')
     for (const name of ['old.doc', 'locked.docx', 'download']) expect(why(name, '\xd0\xcf\x11\xe0')).toBe('oldOffice')
   })
@@ -47,10 +48,29 @@ describe('kindOf', () => {
     expect(why('main.ts', 'export const a = 1\n', 'video/mp2t')).toBe('text')
     expect(why('big5.csv', '\xa9m\xa6W,\xa4\xc0\xbc\xc6')).toBe('text')
     expect(why('utf16.txt', '\xff\xfeH\0i\0')).toBe('text')
-    expect(why('song.mp3', 'ID3\x04\0\0\0', 'audio/mpeg')).toBe('no: unsupported')
-    expect(why('song.m4a', '\0\0\0\x20ftypM4A ')).toBe('no: unsupported')
     expect(why('program.exe', 'MZ\x90\0\x03')).toBe('no: unsupported')
     expect(why('drawing.svg', '<svg xmlns="…">', 'image/svg+xml')).toBe('picture')
+  })
+
+  it('takes every kind of text on the list of the AI provider as text, whatever type a browser gives it', () => {
+    const texts: [name: string, type: string, start: string][] = [
+      ['a.txt', 'text/plain', 'ID3 is a tag of music files'], ['a.md', '', '# Title'], ['a.json', 'application/json', '{"a": 1}'], ['a.html', 'text/html', '<!doctype html>'],
+      ['a.xml', 'text/xml', '<?xml version="1.0"?>'], ['a.eml', 'message/rfc822', 'From: a\r\nSubject: =?utf-8?B?5Lit?=\r\n'], ['a.mht', 'multipart/related', 'MIME-Version: 1.0\r\n'],
+      ['a.ics', 'text/calendar', 'BEGIN:VCALENDAR\r\n'], ['a.vcf', 'text/vcard', 'BEGIN:VCARD\r\n'], ['a.srt', 'application/x-subrip', '1\r\n00:00:01,000 --> 00:00:02,000\r\n'],
+      ['a.vtt', 'text/vtt', 'WEBVTT\n\n'], ['a.csv', 'text/csv', '\xef\xbb\xbfa,b\r\n'], ['a.tsv', 'text/tab-separated-values', 'a\tb\r\n'], ['a.iif', '', '!TRNS\tTRNSID\r\n'],
+      ['a.py', 'text/x-python-script', 'import re\n'], ['a.sh', '', '#!/bin/sh\n'], ['a.tex', '', '\\documentclass{article}'], ['a.m3u', 'audio/x-mpegurl', '#EXTM3U\n'],
+    ]
+    for (const [name, type, start] of texts) expect(why(name, start, type), name).toBe('text')
+  })
+
+  it('says of a recording that it is one, also when it is in the container of a video', () => {
+    for (const start of ['ID3\x04\0\0\0', '\xff\xfb\x90\x64', '\xff\xf1\x50', 'RIFF\x10\0\0\0WAVEfmt ', 'OggS\0\x02', 'fLaC\0\0', '\0\0\0\x20ftypM4A ']) expect(why('a', start), start).toBe('no: sound')
+    for (const start of ['\0\0\0\x20ftypisom', '\x1aE\xdf\xa3\x01', '#!AMR\n\x04\0']) expect(why('memo', start, 'audio/mp4'), start).toBe('no: sound')
+    expect(why('film.ogv', 'OggS\0\x02', 'video/ogg')).toBe('video')
+  })
+
+  it('says of a file of Google Drive that it is only a link', () => {
+    for (const name of ['lesson.gdoc', 'marks.gsheet', 'Talk.GSLIDES', 'a.gdraw', 'a.gform']) expect(why(name, '{"doc_id": "x"}'), name).toBe('no: google')
   })
 
   it('says that an empty file is empty', () => {

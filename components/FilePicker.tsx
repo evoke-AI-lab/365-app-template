@@ -9,7 +9,8 @@ import type { Progress } from '@/lib/use-answer'
 const WHY: Record<Why, Key> = {
   empty: 'whyEmpty',
   unsupported: 'whyUnsupported',
-  oldOffice: 'whyOldOffice',
+  sound: 'whySound',
+  google: 'whyGoogle',
   password: 'whyPassword',
   damaged: 'whyDamaged',
   picture: 'whyPicture',
