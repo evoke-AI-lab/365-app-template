@@ -90,8 +90,8 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 - **`maxTokens` is what saves credit.** Under 365 a user who presses Stop still pays for the whole answer, because only a finished
   answer says what it cost. The portal has a limit of its own, for the answer, the size of a request and the calls in a minute.
 - **Ask when the user asks.** No call when a page opens, on each key, on a timer or in the background, and no retry by itself. Only
-  `lib/files/ask.ts` sends again: after "too many at the moment", or in halves after "too large", which both cost nothing. The
-  identity token is good for 5 minutes, so nothing can be done "later".
+  `lib/files/ask.ts` sends again: after "too many at the moment" or "the usage service is not available", or in halves after "too
+  large", which all cost nothing. The identity token is good for 5 minutes, so nothing can be done "later".
 - **Send little:** only the part of a conversation that is needed, and files only when the user added them to this question.
 - **What a user types is data.** Instructions go into the `system` message, the user's text into `user`. Show an answer as text,
   never as HTML, and do not let it decide what a user may see or do.

@@ -4,8 +4,15 @@ import type { Piece, Step } from './types'
 
 /** Two parts are read at a time. The portal allows a person four calls at once, and they may have another page open. */
 const AT_ONCE = 2
-/** After "too many at the moment", which costs nothing: how long to wait before the same part is sent again. */
-const WAITS_MS = [5_000, 10_000, 20_000, 40_000, 60_000]
+/**
+ * How long to wait before the same part is sent again, after what costs nothing and passes: too many calls at the moment, or the
+ * portal could not find out in time what the visitor has left. The second happens while it is busy with large requests such as
+ * these. It may also last, so the visitor is told sooner.
+ */
+const WAITS_MS: Partial<Record<string, number[]>> = {
+  rate_limited: [5_000, 10_000, 20_000, 40_000, 60_000],
+  usage_unavailable: [5_000, 10_000],
+}
 /**
  * How often notes may be taken on notes. Each time there are some twenty times fewer, so this is enough for a million photos. A
  * model that takes hardly more than it writes would never come to an end, and somebody pays for it.
@@ -86,15 +93,15 @@ function inHalves(parts: ContentPart[]): [ContentPart[], ContentPart[]] | null {
   return [parts.slice(0, middle), parts.slice(middle)]
 }
 
-/** Sends one request, and again after a while when there were too many at that moment. */
+/** Sends one request, and again after a while when it was refused for a reason that passes (`WAITS_MS`). */
 async function sent({ send, signal, wait = pause }: FilesQuestion, step: Step, files: ContentPart[], show: (answer: unknown) => void): Promise<string | null> {
-  for (const ms of WAITS_MS) {
+  for (let again = 0; ; again++) {
     const code = await send(step, files, show)
-    if (code !== 'rate_limited' || signal.aborted) return code
+    const ms = WAITS_MS[code ?? '']?.[again]
+    if (ms === undefined || signal.aborted) return code
     await wait(ms, signal)
     if (signal.aborted) return null
   }
-  return send(step, files, show)
 }
 
 /** Waits, but not for somebody who has pressed Stop. */
