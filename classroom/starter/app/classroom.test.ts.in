@@ -10,6 +10,7 @@ const { getUser }=vi.hoisted(()=>({getUser:vi.fn()}))
 vi.mock('@/lib/user',()=>({getUser}))
 import Home from '@/app/page'
 import { Notice } from '@/components/Shell'
+import { placeOf } from '@/lib/place'
 
 const load=(name:string)=>import('../lesson/'+name+'.mjs')
 const a=dd365Lessons.main
@@ -17,10 +18,11 @@ describe('classroom contract',()=>{
   it('enforces the guard on the page itself',async()=>{
     getUser.mockResolvedValue(null)
     expect((await Home({searchParams:Promise.resolve({})})).type).toBe(Notice)
-    getUser.mockResolvedValue({locale:'en',token:'test-only'})
+    getUser.mockResolvedValue({id:'user-1',locale:'en',token:'test-only'})
     const open=await Home({searchParams:Promise.resolve({view:'unknown'})})
     expect(open.props.lesson).toBe('main')
-    expect(JSON.stringify(open.props)).not.toContain('test-only')
+    expect(JSON.stringify(open.props)).not.toMatch(/test-only|user-1/)
+    expect(open.props.place).toBe(placeOf({id:'user-1'}))
     expect(selectView('unknown').key).toBe('main')
     expect(slot.key).toBe(manifest.slug)
     expect(slot.slug).toBe(manifest.slug)
@@ -103,9 +105,20 @@ describe('classroom contract',()=>{
     expect(journal.get('A')).toBe(1)
     expect(journal.canUndo()).toBe(false)
   })
-  it('keeps classroom work off shared browser storage and server routes',()=>{
+  it('work that was kept in this browser is back on the page and still has no file',async()=>{
+    const {notebook}=await load('work')
+    const book=()=>notebook({key:'example',codes:['A'],initial:()=>0,valid:(n:number)=>Number.isInteger(n)})
+    const before=book(), after=book()
+    before.set('A',1)
+    expect(after.open(before.text(),0,false)).toBe(true)
+    expect(after.get('A')).toBe(1)
+    expect(after.dirty()).toBe(true)
+    expect(()=>book().open(before.text().replace('example','another'),0,false)).toThrow()
+  })
+  it('keeps classroom work off server routes, and in the browser only through lib/kept-work.ts',()=>{
     const js=readFileSync('public/work/main.js','utf8')
-    expect(js).not.toMatch(/\b(localStorage|indexedDB|sessionStorage|sendBeacon)\b|document\.cookie|navigator\.serviceWorker|x-365-identity/)
+    expect(js).not.toMatch(/\b(localStorage|sessionStorage|sendBeacon)\b|document\.cookie|navigator\.serviceWorker|x-365-identity/)
+    expect(js.match(/\bindexedDB\b/g)).toHaveLength(1)
     expect(js).toContain('dd365:project')
     expect(js).toContain('dd365:add-evidence')
   })

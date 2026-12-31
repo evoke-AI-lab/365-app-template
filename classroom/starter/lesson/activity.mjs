@@ -1,4 +1,5 @@
 import { activity, workWords, dd365Lessons } from '../lib/i18n.ts'
+import { browserShelf, keepWork } from '../lib/kept-work.ts'
 import { entryLocale } from './room/boundary.mjs'
 import { download } from './room/records.mjs'
 import { text, readStep } from './room/model.mjs'
@@ -20,6 +21,11 @@ export function start() {
   let code = codes.includes(location.hash.slice(1)) ? location.hash.slice(1) : source.code
   let language = entryLocale==='en'?'en':'zh-HK'
   const project = notebook({key:source.id,codes,initial,valid})
+  // Only the work, and only once the user has asked for it. A response to the teacher is never kept.
+  const kept = keepWork(browserShelf(source.slug,stage.dataset.place), state=>{
+    status()
+    if(['failed','elsewhere','unreadable'].includes(state))announce(state)
+  })
   const chooser=document.createElement('input')
   chooser.type='file'
   chooser.hidden=true
@@ -31,14 +37,25 @@ export function start() {
   const raw = () => reading(project.get(code), words())
   const announce = key => { news.textContent=label(key) }
   function status(confirm=null) {
-    const dirty=project.dirty()
+    const dirty=project.dirty() && kept.state()!=='kept'
     window.dispatchEvent(new CustomEvent('dd365:project',{
       cancelable:true, detail:{channel:'project',dirty,confirm},
     }))
-    const state=app.querySelector('[data-state]')
-    if(state) state.hidden=!dirty
+    note()
     for(const [op,can] of [['undo',project.canUndo()],['redo',project.canRedo()]])
       head.querySelector('[data-w="'+op+'"]').disabled=!can
+  }
+  /** What becomes of the work, below it. Its buttons stay, so that the focus does. */
+  function note() {
+    const state=kept.state(), part=name=>surface.querySelector('[data-note="'+name+'"]')
+    part('text').textContent=label(state==='off'?'local':state)
+    part('draft').hidden=!project.dirty() || state==='kept' || state==='saving'
+    part('keep').hidden=state!=='off'
+    part('forget').hidden=state==='off'
+  }
+  function changed() {
+    kept.change(project.text())
+    status()
   }
   function controls() {
     for(const name of ['undo','redo','save','open','reset','guide']) {
@@ -66,7 +83,9 @@ export function start() {
       <div class="reading" aria-live="polite">${text(raw())}</div>
       <div class="activities"><button class="main-act" type="button" data-action="evidence" ${raw()?'':'disabled'}>${w('evidence')}　↗</button>
       <button type="button" data-action="reset">${w('reset')}</button></div></section></div>
-      <div class="note"><span>${w('local')}</span><button type="button" data-action="save" data-state ${project.dirty()?'':'hidden'}>●　${w('draft')}　·　${w('save')}</button></div>`
+      <div class="note"><span data-note="text"></span><div class="activities"><button type="button" data-action="save" data-note="draft">●　${w('draft')}　·　${w('save')}</button>
+      <button type="button" data-action="keep" data-note="keep">${w('keep')}</button><button type="button" data-action="forget" data-note="forget">${w('forget')}</button></div></div>`
+    note()
     if(focus) [...surface.querySelectorAll('button')].find(b=>b.dataset.action===focus||b.dataset.code===focus)?.focus({preventScroll:true})
   }
   function select(next) {
@@ -98,7 +117,7 @@ export function start() {
       if(project.dirty()&&!confirm(label('replace')))return
       if(!project.open(content,rev))return alert(label('changes'))
       draw()
-      status()
+      changed()
       announce('restored')
     }catch{alert(label('invalid'))}
   })
@@ -110,6 +129,8 @@ export function start() {
     const action=b.dataset.action||b.dataset.w
     if(!action)return
     if(action==='save')return save()
+    if(action==='keep'){if(confirm(label('keepAsk')))kept.turnOn(project.text());return}
+    if(action==='forget'){if(confirm(label('forgetAsk')))kept.turnOff();return}
     if(action==='play' && preview)return preview(surface,b,words())
     if(action==='open'){ticket++;picked=project.revision();chooser.click();return}
     if(action==='guide')return alert(activity.limit[language]+'\n\n'+label('fileHint'))
@@ -126,11 +147,18 @@ export function start() {
       if(!project.set(code,next))return
     }
     draw(action)
-    status()
+    changed()
   })
   window.addEventListener('hashchange',()=>{if(!assigned)select(location.hash.slice(1))})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)kept.writeNow()})
   draw()
   status()
+  kept.open(text=>{
+    if(!project.open(text,0,false))return false
+    draw()
+    announce('restored')
+    return true
+  })
   return {
     head:'#app > header',nav:[],undo:'undo',redo:'redo',save:'save',open:'open',guide:'guide',reset:'reset',
     currentCode:()=>code,reading:raw,
