@@ -66,6 +66,17 @@ describe('askAboutFiles', () => {
     expect(steps(t.calls)).toEqual(['notes', 'notes', 'notes', 'notes', 'notes', 'answer'])
   })
 
+  it('sends a part again when the portal could not find out what the visitor has left, but gives up soon: it may last', async () => {
+    const once = setup(12, (step, _, call) => (step === 'notes' && call === 2 ? { code: 'usage_unavailable' } : 'ok'))
+    expect(await once.ask()).toBeNull()
+    expect(once.waited).toEqual([5000])
+    expect(steps(once.calls)).toEqual(['notes', 'notes', 'notes', 'answer'])
+    const always = setup(1, () => ({ code: 'usage_unavailable' }))
+    expect(await always.ask()).toBe('usage_unavailable')
+    expect(always.waited).toEqual([5000, 10_000])
+    expect(always.calls).toHaveLength(3)
+  })
+
   it('stops at another failure, and the next time pays only for the parts that are missing', async () => {
     let hasCredit = false
     const t = setup(24, (step, files) => (step === 'answer' || hasCredit || files[0] === 'File 1' ? 'ok' : { code: 'credit_exhausted' }))
