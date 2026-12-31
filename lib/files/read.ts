@@ -1,4 +1,5 @@
-import { HEAD_BYTES, kindOf, type OfficeKind } from './kind'
+import { HEAD_BYTES, kindOf, type DocumentKind } from './kind'
+import type { Reading } from './section'
 import { decodeText } from './text'
 import { FileProblem, type Chosen, type Piece, type Why } from './types'
 
@@ -54,10 +55,15 @@ async function* readFile(file: File, label: string): AsyncGenerator<Piece> {
   else yield* readDocument(kind, file, label)
 }
 
-async function* readDocument(kind: OfficeKind, file: File, label: string): AsyncGenerator<Piece> {
-  const [{ readOffice }, { readPicture }] = await Promise.all([import('./office'), import('./picture')])
-  const { sections, bytes } = readOffice(kind, new Uint8Array(await file.arrayBuffer()))
+async function readingOf(kind: DocumentKind, bytes: Uint8Array): Promise<Reading> {
+  if (kind === 'oldOffice') return (await import('./old-office')).readOldOffice(bytes)
+  return (await import('./office')).readOffice(kind, bytes)
+}
+
+async function* readDocument(kind: DocumentKind, file: File, label: string): AsyncGenerator<Piece> {
+  const { sections, bytes } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
   if (sections.length === 0) throw new FileProblem('empty')
+  const { readPicture } = await import('./picture')
   const seen = new Set<string>()
   for (const { name, contents } of sections) {
     const where = name ? `${label}, ${name}` : label
@@ -66,7 +72,7 @@ async function* readDocument(kind: OfficeKind, file: File, label: string): Async
       else if (!seen.has(content.picture)) {
         seen.add(content.picture) // the school's crest on every slide is sent once
         try {
-          const picture = await readPicture(new Blob([bytes(content.picture) ?? '']), LEAST_SIDE)
+          const picture = await readPicture(new Blob([bytes?.(content.picture) ?? '']), LEAST_SIDE)
           if (picture) yield { label: `${where}, a picture`, picture }
         } catch {
           // Office has kinds of its own that no browser shows (EMF, WMF). The AI is told that something was there.
@@ -75,4 +81,6 @@ async function* readDocument(kind: OfficeKind, file: File, label: string): Async
       }
     }
   }
+  // Otherwise the AI would say that there are none.
+  if (!bytes) yield { label: `${label}: pictures and charts in it, if there are any, were not read` }
 }

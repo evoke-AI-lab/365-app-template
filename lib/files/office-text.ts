@@ -1,8 +1,6 @@
 import type { OfficePackage } from './office-package'
+import type { Content } from './section'
 import { tokensOf } from './xml'
-
-/** What a document says, in its order. `picture` is the path of a picture inside the file. */
-export type Content = { text: string } | { picture: string }
 
 /** Its text is not on the page: a copy for older programs of what came just before, and the stops of the tabulator. */
 const NOT_SHOWN = new Set(['Fallback', 'tabs'])

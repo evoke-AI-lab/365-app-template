@@ -27,8 +27,7 @@ describe('kindOf', () => {
     expect(why('Slides.PPTX', 'PK\x03\x04')).toBe('slides')
     expect(why('download', 'PK\x03\x04', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')).toBe('sheet')
     expect(why('all.zip', 'PK\x03\x04')).toBe('no: unsupported')
-    expect(why('old.doc', '\xd0\xcf\x11\xe0')).toBe('no: oldOffice')
-    expect(why('locked.docx', '\xd0\xcf\x11\xe0')).toBe('no: password')
+    for (const name of ['old.doc', 'locked.docx', 'download']) expect(why(name, '\xd0\xcf\x11\xe0')).toBe('oldOffice')
   })
 
   it('takes what looks like text as text, code and Big5 too, and nothing else', () => {

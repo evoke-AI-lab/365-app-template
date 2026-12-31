@@ -1,17 +1,15 @@
 import type { OfficeKind } from './kind'
 import { openOffice, type OfficePackage } from './office-package'
-import { contentsOf, type Content } from './office-text'
+import { contentsOf } from './office-text'
+import type { Content, Reading, Section } from './section'
 import { WORKBOOK, sheetsOf } from './sheet'
 import { FileProblem } from './types'
 import { tokensOf } from './xml'
 
-/** A part of a document that has a name of its own: a slide, a sheet, or the whole of a Word file, which has none. */
-export type Section = { name: string; contents: Content[] }
-
 const DOCUMENT = 'word/document.xml', PRESENTATION = 'ppt/presentation.xml'
 
 /** What a Word, PowerPoint or Excel file says, in its order, and `bytes` for its pictures. Throws `FileProblem`. */
-export function readOffice(kind: OfficeKind, bytes: Uint8Array): { sections: Section[]; bytes: OfficePackage['bytes'] } {
+export function readOffice(kind: OfficeKind, bytes: Uint8Array): Reading {
   const file = openOffice(bytes)
   const [main, read] = ({ word: [DOCUMENT, wordSections], slides: [PRESENTATION, slideSections], sheet: [WORKBOOK, sheetSections] } as const)[kind]
   if (!file.xml(main)) throw new FileProblem('damaged')

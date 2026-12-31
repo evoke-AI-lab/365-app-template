@@ -1,7 +1,9 @@
 import { FileProblem } from './types'
 
 export type OfficeKind = 'word' | 'slides' | 'sheet'
-export type Kind = 'picture' | 'pdf' | OfficeKind | 'video' | 'text'
+/** What is read whole, and is made of sections. */
+export type DocumentKind = OfficeKind | 'oldOffice'
+export type Kind = 'picture' | 'pdf' | DocumentKind | 'video' | 'text'
 
 /** How much of a file `kindOf` has to see. */
 export const HEAD_BYTES = 4096
@@ -24,8 +26,8 @@ export function kindOf(name: string, type: string, head: Uint8Array): Kind {
 
   if (start.includes('%PDF-')) return 'pdf'
   if (start.startsWith('PK\x03\x04')) return office ?? unsupported()
-  // The container of the old Office files. A new one that is inside it has a password.
-  if (start.startsWith('\xd0\xcf\x11\xe0')) throw new FileProblem(office ? 'password' : /\.(doc|dot|xls|xlt|ppt|pps|pot)$/.test(lower) ? 'oldOffice' : 'unsupported')
+  // The container of the old Office files, and of a new one with a password. Which it is stands further inside.
+  if (start.startsWith('\xd0\xcf\x11\xe0')) return 'oldOffice'
   if (/^(\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\0|MM\0\*)/.test(start) || /^RIFF[^]{4}WEBP/.test(start)) return 'picture'
   const brand = /^[^]{4}ftyp([^]{4})/.exec(start)?.[1]
   if (brand) return /^(hei|hev|mif1|msf1|avi)/.test(brand) ? 'picture' : /^M4[AB]/.test(brand) ? unsupported() : 'video'

@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
+import { fixture } from './fixtures'
 import { NothingToRead, labelOf, readFiles } from './read'
 import type { Piece, Why } from './types'
 
@@ -28,6 +29,12 @@ describe('readFiles', () => {
     expect(pieces.at(0)).toEqual({ label: 'File 1 could not be read to its end' })
     expect(pieces.at(-1)).toEqual({ label: 'File 4', text: 'read me' })
     expect(error).toBeUndefined()
+  })
+
+  it('reads an old Office file whatever its name says, and tells the AI that its pictures are missing', async () => {
+    const { pieces, problems } = await read([chosen('note', fixture('note-textutil.doc'))])
+    expect(pieces).toEqual([{ label: 'File 1', text: expect.stringContaining('實驗紀錄') }, { label: 'File 1: pictures and charts in it, if there are any, were not read' }])
+    expect(problems).toEqual([])
   })
 
   it('ends with an error when nothing could be read at all', async () => {
