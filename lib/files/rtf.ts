@@ -43,6 +43,7 @@ export function readRtf(file: Uint8Array): Reading {
   let state: State = { part: 'text', isFonts: false, font: -1, fallback: 1, isDeleted: false, isInTable: false, heading: 0 }
   let bytes: number[] = [] // of a text in a code page, where a character may have two
   let skip = 0 // what stands after a character of Unicode for programs that do not know it
+  let isFirst = false // nothing has come yet in this group: only there a star has a meaning
   let isStarred = false
 
   const add = (text: string) => {
@@ -97,6 +98,8 @@ export function readRtf(file: Uint8Array): Reading {
   let at = 0
   do {
     const c = file[at++]
+    const wasFirst = isFirst
+    isFirst = c === OPEN || (isFirst && c < SPACE)
     if (c === OPEN) {
       flush()
       skip = 0
@@ -126,7 +129,7 @@ export function readRtf(file: Uint8Array): Reading {
       if (symbol === HEX) {
         byte(parseInt(String.fromCharCode(...file.subarray(at, at + 2)), 16) || 0)
         at += 2
-      } else if (symbol === STAR) isStarred = true
+      } else if (symbol === STAR) isStarred = wasFirst
       else if (symbol === OPEN || symbol === CLOSE || symbol === CONTROL) byte(symbol)
       else if (symbol === 10 || symbol === 13) word('par', null)
       else if (symbol === code('~')) byte(SPACE)

@@ -64,6 +64,11 @@ describe('an old Excel file', () => {
     expect(textOf(book(all, cells))).toEqual([['sheet "S1"', ['\tA\tB\tC\tD', '1\t-7\t123.45\t1\t1905-01-01', '2\t1904-02-01\t12.5%\tTRUE\t#N/A']]])
   })
 
+  it('has what the boxes on a sheet say, after its cells, and leaves out the remarks beside them, as in a new file', () => {
+    const box = (kind: number, text: string) => [...record(0x5d, ...u16(0x15, 0x12, kind, 1)), ...record(0x01b6, ...u16(0, 0, 0, 0, 0, text.length, 16, 0, 0)), ...record(0x3c, 0, ...narrow(text)), ...record(0x3c, ...Array(16).fill(0))]
+    expect(textOf(book([], [...record(0x0203, ...u16(0, 0, 0), ...f64(1)), ...box(6, 'Hand in\nby Friday'), ...box(25, 'a remark'), ...box(2, '')]))).toEqual([['sheet "S1"', ['\tA', '1\t1'], ['Hand in', 'by Friday']]])
+  })
+
   it('of Excel 5 is read in the code page that it names', () => {
     const big5 = [0xa4, 0xc0, 0xbc, 0xc6] // 分數
     const file = book(record(0x42, ...u16(950)), record(0x0204, ...u16(0, 0, 0), ...u16(4), ...big5), { version: 0x0500, name: [4, ...big5] })

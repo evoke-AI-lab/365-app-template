@@ -9,11 +9,14 @@ const BEGIN = 0x0809, END = 0x000a, CONTINUE = 0x003c
 const PASSWORD = 0x002f, CODE_PAGE = 0x0042, DATES = 0x0022, SHEET = 0x0085, STRINGS = 0x00fc, FORMAT = 0x041e, STYLE = 0x00e0
 const SHARED_TEXT = 0x00fd, TEXT = 0x0204, RICH_TEXT = 0x00d6, NUMBER = 0x0203, SHORT_NUMBER = 0x027e, SHORT_NUMBERS = 0x00bd
 const FORMULA = 0x0006, FORMULA_TEXT = 0x0207, TRUTH_OR_ERROR = 0x0205
+const OBJECT = 0x005d, OBJECT_TEXT = 0x01b6
 
 /** Excel 97 to 2003, which has Unicode, and Excel 5 and 95, which have a code page. */
 const EXCEL_97 = 0x0600, EXCEL_5 = 0x0500
 /** A sheet that is a chart, and one that is a program. What cells they have are not for a reader. */
 const CHART = 2, PROGRAM = 6
+/** The kind of object that a remark beside a cell is. */
+const REMARK = 25
 const ERRORS: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' }
 
 /** One record of the file. `more` is what did not fit into it, and follows in records of its own. */
@@ -27,7 +30,10 @@ export function oldSheetSections(file: Bytes): Section[] {
   const inPlace = [...book.sheets].sort((a, b) => a.at - b.at)
   const ends = new Map(inPlace.map((sheet, n) => [sheet, inPlace[n + 1]?.at ?? file.length]))
   return textSections(book.sheets.filter(({ kind }) => kind !== CHART && kind !== PROGRAM)
-    .map((sheet) => [`sheet "${sheet.name}"`, tableText(rowsOf(file, sheet.at, ends.get(sheet)!, book))]))
+    .map((sheet) => {
+      const { rows, boxes } = contentsOf(file, sheet.at, ends.get(sheet)!, book)
+      return [`sheet "${sheet.name}"`, tableText(rows), boxes.join('\n')]
+    }))
 }
 
 function* recordsOf(file: Bytes, from: number, to: number): Generator<Part> {
@@ -66,10 +72,13 @@ function bookOf(file: Bytes): Book {
   return book
 }
 
-function rowsOf(file: Bytes, from: number, to: number, book: Book): Row[] {
+/** The cells of a sheet, and what the boxes and shapes say that lie on it. */
+function contentsOf(file: Bytes, from: number, to: number, book: Book): { rows: Row[]; boxes: string[] } {
   const rows = new Map<number, Row>()
   let depth = 0 // a chart that lies on a sheet has a beginning and an end of its own, and numbers that are no cells
   let formula: Bytes | null = null
+  const boxes: string[] = []
+  let object = 0
   const put = (cell: Bytes, text: string, column = cell.u16(2)) => {
     if (!text) return
     const number = cell.u16(0)
@@ -95,8 +104,13 @@ function rowsOf(file: Bytes, from: number, to: number, book: Book): Row[] {
       if (data.u16(12) !== 0xffff) put(data, shown(data.f64(6), data.u16(4)))
       else if (data.u8(6) === 1 || data.u8(6) === 2) put(data, truthOrError(data.u8(6) === 2, data.u8(8)))
     } else if (kind === FORMULA_TEXT && formula) put(formula, oneLine(textIn(book, data, 0, 2, more)))
+    else if (kind === OBJECT && book.isUnicode) object = data.u16(4)
+    else if (kind === OBJECT_TEXT && object !== REMARK && data.u16(10) > 0) {
+      const parts = new Parts([...more], 0) // the record itself only says how long the text is
+      boxes.push(parts.text(data.u16(10), parts.u8()))
+    }
   }
-  return [...rows].sort(([a], [b]) => a - b).map(([, row]) => row)
+  return { rows: [...rows].sort(([a], [b]) => a - b).map(([, row]) => row), boxes }
 }
 
 const truthOrError = (isError: boolean, value: number) => (isError ? (ERRORS[value] ?? '#N/A') : value ? 'TRUE' : 'FALSE')

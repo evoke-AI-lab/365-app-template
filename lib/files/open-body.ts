@@ -9,6 +9,8 @@ export const NOT_TEXT = new Set([
 ])
 /** Whole parts that nobody sees: what was deleted, and how a Japanese word is said. */
 const NOT_SHOWN = new Set(['tracked-changes', 'ruby-text'])
+/** Where the number of a slide will be. */
+const NUMBER_TO_COME = /^<number>$/
 /** Pictures that no browser shows. Beside such a one a file often has the same as PNG. */
 const NOT_FOR_BROWSERS = /\.(svg|svm|emf|wmf)$|^ObjectReplacements\//i
 
@@ -54,7 +56,7 @@ export class OpenBody {
     else if (this.hidden > 0) return
     else if (token.kind === 'open') this.open(token.name, token.attributes)
     else if (token.kind === 'close') this.close(token.name)
-    else if (this.isText.at(-1)) this.flow.lines.add(oneSpace(token.text))
+    else if (this.isText.at(-1) && !NUMBER_TO_COME.test(token.text)) this.flow.lines.add(oneSpace(token.text))
   }
 
   private get flow(): Flow {

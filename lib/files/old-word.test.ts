@@ -66,9 +66,16 @@ describe('an old Word file', () => {
     expect(read(file())).toEqual([{ name: '', contents: [{ text: 'Page 7, 第一課\ncafé-du “coin”' }] }])
   })
 
+  it('has a word that stands under its pinyin, which Word keeps as a formula without a result', () => {
+    const { file } = word([['學\x13 EQ \\* jc2 \\* "Font:Arial" \\* hps11 \\o\\ad(\\s\\up 10(xí),習)\x15\x13 EQ \\f(1,2)\x15。\r', false]])
+    expect(read(file())).toEqual([{ name: '', contents: [{ text: '學習。' }] }])
+  })
+
   it('that somebody locked says so, and so does one from before 1997, which is laid out in another way', () => {
     expect(() => read(word([['secret', true]], 0x0100).file())).toThrow(expect.objectContaining({ why: 'password' }))
-    expect(() => read(word([['old', true]], 0, 0x65).file())).toThrow(expect.objectContaining({ why: 'unsupported' }))
+    const older = word([['old', true]])
+    older.main[0] = 0xdc
+    for (const { file } of [older, word([['old', true]], 0, 0x65)]) expect(() => read(file())).toThrow(expect.objectContaining({ why: 'unsupported' }))
   })
 
   it('that is broken says so: a piece that lies past the end, or that is longer than the file', () => {

@@ -7,8 +7,8 @@ import { FileProblem } from './types'
 /** Where the head of the file says things: its version, its marks, how many characters each part has, and where the lists are. */
 const VERSION = 0x02, FLAGS = 0x0a, COUNTS = 0x4c, LISTS = 0x9a
 const HAS_PASSWORD = 0x0100, OTHER_TABLE = 0x0200
-/** Word 97. Before it, everything stood elsewhere. */
-const FIRST_VERSION = 0xc0
+/** How the file begins. Before Word 97 everything stood elsewhere, and a trial version of it began in the new way already. */
+const WORD_97 = 0xa5ec, WORD_6 = 0xa5dc, FIRST_VERSION = 0xc0
 /** The numbers of the lists: of the pages about characters and about paragraphs, and of the pieces of the text. */
 const CHARACTERS = 12, PARAGRAPHS = 13, PIECES = 33
 
@@ -23,7 +23,8 @@ const ROW_END = '\ufdd0', IN_CELL = '\ufdd1', HEADING_END = 0xfdd1
 
 /** What a Word 97–2003 file says. `stream` gives the others beside `word`, its main one. Throws `FileProblem`. */
 export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | undefined): Section[] {
-  if (word.u16(0) !== 0xa5ec) throw new FileProblem('damaged')
+  if (word.u16(0) === WORD_6) throw new FileProblem('unsupported')
+  if (word.u16(0) !== WORD_97) throw new FileProblem('damaged')
   const flags = word.u16(FLAGS)
   if (flags & HAS_PASSWORD) throw new FileProblem('password')
   if (word.u16(VERSION) < FIRST_VERSION) throw new FileProblem('unsupported')
@@ -85,20 +86,29 @@ function ending(c: string, { end, isInTable, heading }: Paragraph): string {
   return heading ? String.fromCharCode(HEADING_END + heading) : c
 }
 
+/** How this Word writes a word with its sound above it, such as pinyin: `EQ \o\ad(\s\up 10(sound),word)`, a formula that has no result. */
+const SOUNDED = /^\s*EQ .*\\o\\a\w+\(\\s\\up\s*\d+\(.*?\)[,;](.*)\)\s*$/
+/** Longer than any of these, so that no other formula is searched for long. */
+const MOST_SOUNDED = 500
+
 /** The text of one part, with what fields say and not how they are made. */
 function readable(part: string): string {
   const lines = new Lines()
   const fields: boolean[] = [] // for each field that is open, whether its code is being read, and not its result
   let codes = 0
+  let code = ''
   for (const c of part) {
     const level = c.charCodeAt(0) - HEADING_END
     if (c === FIELD) {
       fields.push(true)
       codes++
+      code = ''
     } else if (c === FIELD_RESULT || c === FIELD_END) {
-      if (fields.pop()) codes--
+      const isCode = fields.pop()
+      if (isCode) codes--
       if (c === FIELD_RESULT) fields.push(false)
-    } else if (codes > 0) continue
+      else if (isCode && codes === 0 && code.length < MOST_SOUNDED) lines.add(SOUNDED.exec(code)?.[1] ?? '')
+    } else if (codes > 0) code += c
     else if (c === CELL_END) lines.endCell()
     else if (c === IN_CELL) lines.endInCell()
     else if (c === PARAGRAPH_END || c === LINE || c === PAGE_END || c === COLUMN_END || c === ROW_END) lines.end()

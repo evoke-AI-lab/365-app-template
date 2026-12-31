@@ -63,6 +63,11 @@ describe('an OpenDocument presentation', () => {
       { name: 'slide 3 of 3', contents: [{ text: '總結 Summary\n水不會消失 Water never disappears' }, { text: "Speaker's notes: Collect the worksheets 收回工作紙" }] },
     ])
   })
+
+  it('leaves out the place where the number of a slide will be', () => {
+    expect(made('presentation', '<draw:page><draw:frame><draw:text-box><text:p>a <text:page-number>&lt;number&gt;</text:page-number></text:p></draw:text-box></draw:frame></draw:page>'))
+      .toEqual([{ name: 'slide 1 of 1', contents: [{ text: 'a' }] }])
+  })
 })
 
 describe('an OpenDocument spreadsheet', () => {

@@ -54,6 +54,7 @@ describe('an RTF file', () => {
     const picture = "{\\pict\\wmetafile8 0102ff}{\\*\\shppict{\\pict\\bin5 {{}}\\ ab}}{\\object{\\*\\objdata 01}{\\result old}}"
     const body = `{\\stylesheet{\\s1 Heading;}}{\\info{\\author Somebody}}a${picture}{\\field{\\*\\fldinst PAGE}{\\fldrslt 7}}{\\*\\unknown{\\b x}}{\\v0 b}{\\deleted gone}\\~\\{c\\}\\_d`
     expect(textOf(body)).toEqual([['', { text: 'a7b {c}-d' }]])
+    expect(textOf('{\\b0\\*\\cs7 a star that does not stand first means nothing}')).toEqual([['', { text: 'a star that does not stand first means nothing' }]])
   })
 
   it('that is broken says so: without its last bracket, with a picture that is longer than the file, or with brackets without end', () => {

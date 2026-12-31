@@ -37,6 +37,10 @@ describe('readFiles', () => {
     expect(problems).toEqual([])
   })
 
+  it('does not say that a file is empty when it may have pictures that are not read', async () => {
+    expect((await read([chosen('scan.rtf', '{\\rtf1{\\pict 00}}')])).problems).toEqual([[1, 'unsupported']])
+  })
+
   it('ends with an error when nothing could be read at all', async () => {
     expect((await read([chosen('a.txt', '')])).error).toBeInstanceOf(NothingToRead)
   })
