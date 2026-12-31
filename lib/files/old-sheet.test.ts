@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import { compound, fixture } from './fixtures'
+import { readBroken } from './fixtures/broken'
+import { readOldOffice } from './old-office'
+
+const read = (file: Uint8Array) => readOldOffice(file).sections
+const textOf = (file: Uint8Array) => read(file).map(({ name, contents }) => [name, ...contents.map((c) => ('text' in c ? c.text.split('\n') : []))])
+
+const u16 = (...values: number[]) => values.flatMap((v) => [v & 0xff, (v >> 8) & 0xff])
+const u32 = (...values: number[]) => values.flatMap((v) => u16(v, v >>> 16))
+const f64 = (value: number) => [...new Uint8Array(new Float64Array([value]).buffer)]
+const narrow = (text: string) => [...text].map((c) => c.charCodeAt(0))
+const wide = (text: string) => [...text].flatMap((c) => u16(c.charCodeAt(0)))
+const record = (kind: number, ...data: number[]) => [...u16(kind, data.length), ...data]
+const END = record(0x0a)
+
+/** The smallest workbook of one sheet: what is said for all sheets, and the cells. `name` comes with its length and marks. */
+function book(all: number[], cells: number[], { version = 0x0600, name = [2, 0, ...narrow('S1')] } = {}) {
+  const begin = record(0x0809, ...u16(version, 5, 0, 0))
+  const sheet = (at: number) => record(0x0085, ...u32(at), 0, 0, ...name)
+  const before = [...begin, ...all]
+  const at = before.length + sheet(0).length + END.length
+  return compound({ [version === 0x0600 ? 'Workbook' : 'Book']: Uint8Array.from([...before, ...sheet(at), ...END, ...record(0x0809, ...u16(version, 0x10, 0, 0)), ...cells, ...END]) })
+}
+
+describe('an old Excel file', () => {
+  it('that Excel or LibreOffice wrote gives the same tables as a new one, with dates, results of formulas and a hidden sheet', () => {
+    for (const name of ['marks-excel.xls', 'marks-libreoffice.xls']) {
+      const [marks, questions, hidden, ...rest] = textOf(fixture(name))
+      expect(marks, name).toEqual(['sheet "1A 分數"', [
+        '\tA\tB\tC\tD\tE\tF\tG',
+        '1\t姓名 Name\t測驗 Test\t總分 Total\t日期 Date\t時間 Time\t比率 Rate\t及格 Pass',
+        '2\t學生甲\t61.5\t71.5\t2026-12-31\t09:05:00\t7%\tTRUE',
+        '3\tPupil B\t0.1\t0.3\t2027-01-02\t\t\tFALSE',
+        '7\t學生甲!\t12345678\t#DIV/0!\t-3\t-3\t1.25',
+      ]])
+      // More text than fits into one record, so one of these goes on in the next.
+      const chinese = (n: number) => `第${n}題：試以完整句子說明濕地對候鳥的重要性，並舉出兩個例子，每個例子不少於二十字。`.repeat(2)
+      const english = (n: number) => `Question ${n}: explain in full sentences why wetlands matter to migrating birds, with two examples of at least twenty words each.`
+      expect(questions, name).toEqual(['sheet "Questions"', ['\tA\tB', ...Array.from({ length: 60 }, (_, n) => `${n + 1}\t${n + 1}\t${n % 2 ? chinese(n) : english(n)}`)]])
+      expect([hidden, rest], name).toEqual([['sheet "Hidden"', ['\tA', '1\thidden sheet 隱藏']], []])
+    }
+  })
+
+  it('has a text whole that goes on in the next record, there in another kind of characters, and skips its fonts and sounds', () => {
+    const first = [...u32(3, 3), ...u16(6), 8 + 4, ...u16(1), ...u32(4), ...narrow('ab')]
+    const second = [1, ...wide('中文')], third = [0, ...narrow('cd'), 9, 9, 9, 9, 7, 7]
+    const strings = [...record(0xfc, ...first), ...record(0x3c, ...second), ...record(0x3c, ...third), ...record(0x3c, 7, 7, ...u16(2), 0, ...narrow('ok'), ...u16(0), 0)]
+    const cell = (row: number, n: number) => record(0xfd, ...u16(row, 0, 0), ...u32(n))
+    expect(textOf(book(strings, [...cell(0, 0), ...cell(1, 1), ...cell(2, 2), ...cell(3, 99)]))).toEqual([['sheet "S1"', ['\tA', '1\tab中文cd', '2\tok']]])
+  })
+
+  it('has numbers as they are shown, however they are written, and none of a chart that lies on the sheet', () => {
+    const format = (code: string) => record(0x041e, ...u16(164, code.length), 0, ...narrow(code))
+    const style = (id: number) => record(0xe0, ...u16(0, id), ...Array(16).fill(0))
+    const all = [...record(0x22, ...u16(1)), ...format('mmmm'), ...style(0), ...style(14), ...style(164), ...style(10)]
+    const cells = [
+      ...record(0x027e, ...u16(0, 0, 0), ...u32((-7 << 2) | 2)), ...record(0x027e, ...u16(0, 1, 0), ...u32((12345 << 2) | 3)),
+      ...record(0x00bd, ...u16(0, 2), ...u16(0), ...u32(0x3ff00000), ...u16(1), ...u32((366 << 2) | 2), ...u16(3)),
+      ...record(0x0809, ...u16(0x0600, 0x20, 0, 0)), ...record(0x0203, ...u16(5, 5, 0), ...f64(99)), ...END,
+      ...record(0x0203, ...u16(1, 0, 2), ...f64(31)), ...record(0x0203, ...u16(1, 1, 3), ...f64(0.125)),
+      ...record(0x0006, ...u16(1, 2, 0), 1, 0, 1, 0, 0, 0, 0xff, 0xff, ...Array(8).fill(0)), ...record(0x0205, ...u16(1, 3, 0), 0x2a, 1),
+    ]
+    expect(textOf(book(all, cells))).toEqual([['sheet "S1"', ['\tA\tB\tC\tD', '1\t-7\t123.45\t1\t1905-01-01', '2\t1904-02-01\t12.5%\tTRUE\t#N/A']]])
+  })
+
+  it('of Excel 5 is read in the code page that it names', () => {
+    const big5 = [0xa4, 0xc0, 0xbc, 0xc6] // 分數
+    const file = book(record(0x42, ...u16(950)), record(0x0204, ...u16(0, 0, 0), ...u16(4), ...big5), { version: 0x0500, name: [4, ...big5] })
+    expect(textOf(file)).toEqual([['sheet "分數"', ['\tA', '1\t分數']]])
+  })
+
+  it('that somebody locked, or that is broken, says so', () => {
+    expect(() => read(book(record(0x2f, ...u16(1, 1)), []))).toThrow(expect.objectContaining({ why: 'password' }))
+    const damaged = expect.objectContaining({ why: 'damaged' })
+    expect(() => read(book(record(0xfc, ...u32(9, 9), ...u16(5000), 0, 1, 2), []))).toThrow(damaged)
+    expect(() => read(book([], u16(0x0203, 60_000)))).toThrow(damaged)
+    expect(readBroken(fixture('marks-excel.xls'), read)).toContain('damaged')
+  })
+})

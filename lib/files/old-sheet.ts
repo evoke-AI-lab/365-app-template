@@ -1,0 +1,171 @@
+import { Bytes } from './bytes'
+import { decoderOf } from './code-page'
+import { textSections, type Section } from './section'
+import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, oneLine, shownBy, shownNumber, tableText, type Row, type Shown } from './table'
+import { FileProblem } from './types'
+
+/** The kinds of records that matter here, by their numbers in the file. */
+const BEGIN = 0x0809, END = 0x000a, CONTINUE = 0x003c
+const PASSWORD = 0x002f, CODE_PAGE = 0x0042, DATES = 0x0022, SHEET = 0x0085, STRINGS = 0x00fc, FORMAT = 0x041e, STYLE = 0x00e0
+const SHARED_TEXT = 0x00fd, TEXT = 0x0204, RICH_TEXT = 0x00d6, NUMBER = 0x0203, SHORT_NUMBER = 0x027e, SHORT_NUMBERS = 0x00bd
+const FORMULA = 0x0006, FORMULA_TEXT = 0x0207, TRUTH_OR_ERROR = 0x0205
+
+/** Excel 97 to 2003, which has Unicode, and Excel 5 and 95, which have a code page. */
+const EXCEL_97 = 0x0600, EXCEL_5 = 0x0500
+/** A sheet that is a chart, and one that is a program. What cells they have are not for a reader. */
+const CHART = 2, PROGRAM = 6
+const ERRORS: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' }
+
+/** One record of the file. `more` is what did not fit into it, and follows in records of its own. */
+type Part = { kind: number; data: Bytes; more: Bytes[] }
+type Book = { isUnicode: boolean; decoder: TextDecoder; day0: number; strings: string[]; formats: Shown[]; sheets: { name: string; kind: number; at: number }[] }
+
+/** The sheets of an Excel 5–2003 file in their order, each as a table, as sheet.ts gives those of a new one. Throws `FileProblem`. */
+export function oldSheetSections(file: Bytes): Section[] {
+  const book = bookOf(file)
+  // Each sheet ends before the next one begins, so that a broken file cannot have the same cells in all of them.
+  const inPlace = [...book.sheets].sort((a, b) => a.at - b.at)
+  const ends = new Map(inPlace.map((sheet, n) => [sheet, inPlace[n + 1]?.at ?? file.length]))
+  return textSections(book.sheets.filter(({ kind }) => kind !== CHART && kind !== PROGRAM)
+    .map((sheet) => [`sheet "${sheet.name}"`, tableText(rowsOf(file, sheet.at, ends.get(sheet)!, book))]))
+}
+
+function* recordsOf(file: Bytes, from: number, to: number): Generator<Part> {
+  let last: Part | undefined
+  for (let at = from; at + 4 <= to; ) {
+    const kind = file.u16(at), data = file.within(at + 4, file.u16(at + 2))
+    if (kind === CONTINUE && last) last.more.push(data)
+    else {
+      if (last) yield last
+      last = { kind, data, more: [] }
+    }
+    at += 4 + data.length
+  }
+  if (last) yield last
+}
+
+/** What the first part of the file says for all sheets. */
+function bookOf(file: Bytes): Book {
+  if (file.u16(0) !== BEGIN) throw new FileProblem('damaged')
+  const version = file.u16(4)
+  if (version !== EXCEL_97 && version !== EXCEL_5) throw new FileProblem('unsupported')
+  const book: Book = { isUnicode: version === EXCEL_97, decoder: decoderOf(1252), day0: DAY_0, strings: [], formats: [], sheets: [] }
+  const own = new Map<number, Shown>()
+  const styles: number[] = []
+  for (const { kind, data, more } of recordsOf(file, 0, file.length)) {
+    if (kind === END) break
+    if (kind === PASSWORD) throw new FileProblem('password')
+    if (kind === CODE_PAGE) book.decoder = decoderOf(data.u16(0))
+    else if (kind === DATES) book.day0 = data.u16(0) === 1 ? DAY_0_MAC : DAY_0
+    else if (kind === SHEET) book.sheets.push({ at: data.u32(0), kind: data.u8(5), name: textIn(book, data, 6, 1) })
+    else if (kind === FORMAT) own.set(data.u16(0), shownBy(textIn(book, data, 2, book.isUnicode ? 2 : 1)))
+    else if (kind === STYLE) styles.push(data.u16(2))
+    else if (kind === STRINGS) book.strings = sharedStrings([data, ...more])
+  }
+  book.formats = styles.map((id) => own.get(id) ?? KNOWN_FORMATS[id] ?? null)
+  return book
+}
+
+function rowsOf(file: Bytes, from: number, to: number, book: Book): Row[] {
+  const rows = new Map<number, Row>()
+  let depth = 0 // a chart that lies on a sheet has a beginning and an end of its own, and numbers that are no cells
+  let formula: Bytes | null = null
+  const put = (cell: Bytes, text: string, column = cell.u16(2)) => {
+    if (!text) return
+    const number = cell.u16(0)
+    if (!rows.has(number)) rows.set(number, { number: String(number + 1), cells: [] })
+    rows.get(number)!.cells[column] = text
+  }
+  const shown = (number: number, style: number) => shownNumber(number, book.formats[style] ?? null, book.day0)
+
+  for (const { kind, data, more } of recordsOf(file, from, to)) {
+    if (kind === BEGIN) depth++
+    else if (kind === END && --depth <= 0) break
+    if (depth !== 1) continue
+    if (kind === SHARED_TEXT) put(data, book.strings[data.u32(6)] ?? '')
+    else if (kind === TEXT || kind === RICH_TEXT) put(data, oneLine(textIn(book, data, 6, 2, more)))
+    else if (kind === NUMBER) put(data, shown(data.f64(6), data.u16(4)))
+    else if (kind === SHORT_NUMBER) put(data, shown(shortNumber(data.i32(6)), data.u16(4)))
+    else if (kind === SHORT_NUMBERS) {
+      for (let n = 0; 4 + n * 6 + 6 <= data.length - 2; n++) put(data, shown(shortNumber(data.i32(6 + n * 6)), data.u16(4 + n * 6)), data.u16(2) + n)
+    } else if (kind === TRUTH_OR_ERROR) put(data, truthOrError(data.u8(7) !== 0, data.u8(6)))
+    else if (kind === FORMULA) {
+      formula = data
+      // What came out: a number, or a mark that says which of the others. A text follows in a record of its own.
+      if (data.u16(12) !== 0xffff) put(data, shown(data.f64(6), data.u16(4)))
+      else if (data.u8(6) === 1 || data.u8(6) === 2) put(data, truthOrError(data.u8(6) === 2, data.u8(8)))
+    } else if (kind === FORMULA_TEXT && formula) put(formula, oneLine(textIn(book, data, 0, 2, more)))
+  }
+  return [...rows].sort(([a], [b]) => a - b).map(([, row]) => row)
+}
+
+const truthOrError = (isError: boolean, value: number) => (isError ? (ERRORS[value] ?? '#N/A') : value ? 'TRUE' : 'FALSE')
+
+/** Most numbers are written in 4 bytes: a whole number or the upper half of a longer one, and a hundred times as much if it says so. */
+function shortNumber(bits: number): number {
+  half.setInt32(4, bits & ~3, true)
+  const number = bits & 2 ? bits >> 2 : half.getFloat64(0, true)
+  return bits & 1 ? number / 100 : number
+}
+
+const half = new DataView(new ArrayBuffer(8))
+
+/** The text at a place, after its length in `width` bytes. */
+function textIn({ isUnicode, decoder }: Book, data: Bytes, at: number, width: 1 | 2, more: Bytes[] = []): string {
+  const length = width === 1 ? data.u8(at) : data.u16(at)
+  const from = at + width
+  if (!isUnicode) return decoder.decode(data.part(from, length))
+  const parts = new Parts([data, ...more], from)
+  return parts.text(length, parts.u8())
+}
+
+/** All texts of the file, each once: the cells name them by their numbers. */
+function sharedStrings(all: Bytes[]): string[] {
+  const count = all[0].u32(4)
+  const parts = new Parts(all, 8)
+  const strings: string[] = []
+  while (strings.length < count) {
+    const length = parts.u16(), marks = parts.u8()
+    // After the text come its fonts, and how to say a Japanese one.
+    const fonts = marks & 8 ? parts.u16() * 4 : 0
+    const sounds = marks & 4 ? parts.u16() + parts.u16() * 0x10000 : 0
+    strings.push(oneLine(parts.text(length, marks)))
+    parts.skip(fonts + sounds)
+  }
+  return strings
+}
+
+const NARROW = new TextDecoder('windows-1252')
+
+/** Reads on from one record to those that continue it. */
+class Parts {
+  constructor(private readonly parts: Bytes[], private at: number) {}
+
+  private get part(): Bytes {
+    while (this.parts.length > 0 && this.at >= this.parts[0].length) {
+      this.at -= this.parts[0].length
+      this.parts.shift()
+    }
+    if (this.parts.length === 0) throw new FileProblem('damaged')
+    return this.parts[0]
+  }
+
+  u8 = () => this.part.u8(this.at++)
+  u16 = () => this.u8() + this.u8() * 0x100
+  skip = (length: number) => void (this.at += length)
+
+  /** `length` characters, of one or of two bytes as `marks` say. When a text goes on in the next record, that one says it anew. */
+  text(length: number, marks: number): string {
+    let text = ''
+    let isWide = (marks & 1) !== 0
+    while (text.length < length) {
+      if (this.at >= this.parts[0].length) isWide = (this.u8() & 1) !== 0
+      const part = this.part
+      const count = Math.min(length - text.length, Math.floor((part.length - this.at) / (isWide ? 2 : 1)))
+      if (count === 0) throw new FileProblem('damaged')
+      text += isWide ? part.utf16(this.at, count) : NARROW.decode(part.part(this.at, count))
+      this.at += count * (isWide ? 2 : 1)
+    }
+    return text
+  }
+}

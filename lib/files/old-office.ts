@@ -1,4 +1,5 @@
 import { openCompound } from './compound'
+import { oldSheetSections } from './old-sheet'
 import { oldWordSections } from './old-word'
 import type { Reading } from './section'
 import { FileProblem } from './types'
@@ -13,5 +14,8 @@ export function readOldOffice(file: Uint8Array): Reading {
   if (stream('EncryptedPackage')) throw new FileProblem('password')
   const word = stream('WordDocument')
   if (word) return { sections: oldWordSections(word, stream) }
+  // A file for Excel 5 and 97 alike has both, and the second one has Unicode.
+  const book = stream('Workbook') ?? stream('Book')
+  if (book) return { sections: oldSheetSections(book) }
   throw new FileProblem('unsupported')
 }
