@@ -68,7 +68,7 @@ function momentOf(signs: string): Moment | null {
   const runs = letters.match(/([a-z])\1*/g) ?? []
   const has = (some: RegExp) => runs.some((run) => some.test(run))
   const month = runs.some((run, n) => run[0] === 'm' && runs[n - 1]?.[0] !== 'h' && runs[n + 1]?.[0] !== 's') // beside an hour or a second it is the minute
-  const shown = { year: has(/^[ye]/), month, weekday: has(/^(ddd|aaa)/), day: has(/^dd?$/), time, places }
+  const shown: Moment = { year: has(/^[ye]/), month, weekday: has(/^(ddd|aaa)/), day: has(/^dd?$/), time, places }
   return Object.values(shown).some(Boolean) ? shown : null
 }
 

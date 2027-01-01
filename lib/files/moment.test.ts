@@ -5,7 +5,7 @@ const AT = Date.UTC(2026, 11, 31, 9, 30, 5, 250), MIDNIGHT = Date.UTC(2026, 11, 
 
 describe('a moment in a cell', () => {
   it('has no day, no month and no year that its cell does not show, because nobody chose those', () => {
-    const year = true, quarter = true, month = true, weekday = true, day = true, time = 'h:mm:ss'
+    const year = true, quarter = true, month = true, weekday = true, day = true, time = 'h:mm:ss' as const
     expect([
       WHOLE, { year, month, day }, { year, month }, { year }, { quarter, year }, { month }, { quarter }, { day, month }, { weekday, day, month }, { weekday }, { day }, { time },
       { day, month, time }, {},
