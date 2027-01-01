@@ -186,9 +186,9 @@ kept.choose('here') // or 'account'
   private needs a web address of its own: ask an owner first.
 - **Show every state** (`KeptState`). `isSafe(state)` says whether leaving the page has to ask: when it is false, the last changes may be
   on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has ended.
-- **Stop means stop.** From the yes on nothing more is sent. When the account still has a copy the state is `left`, and not `off`: its
-  words say so, and the button deletes that copy. Only a new yes (`turnOn`) keeps again, and writes over nothing that the user has not
-  seen.
+- **Stop means stop.** From the yes on nothing more is sent. When the account still has work from this app, this page's own or
+  another device's, the state is `left`, and not `off`: its words say so, and the button deletes it. Only a new yes (`turnOn`) keeps
+  again, and writes over nothing that the user has not seen.
 - **The page does not wait for the account.** It shows what this browser has at once. The account's answer may come after the user has
   begun. Newer work from another device takes the place of this browser's only on a page without a change: then `instead` is true, as
   it is when the user has chosen that work. Otherwise the page stays as it is, and the state is `two`.

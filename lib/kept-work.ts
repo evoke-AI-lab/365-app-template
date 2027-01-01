@@ -7,7 +7,8 @@
 
 /**
  * - `off`: nothing is kept, here or there, as far as this page knows.
- * - `left`: the user has stopped, and as far as this page knows the account still has a copy. Nothing is sent before a new yes.
+ * - `left`: the user has stopped, and as far as this page knows the account still has work from this app, this page's own or another
+ *   device's. Nothing is sent before a new yes.
  * - `saving`: the last change is not written yet.
  * - `kept`: it is, in this browser. `both`: and the account has the same. `account`: the account has it, and this browser no copy.
  * - `two`: the account has other work than this page, from another device. This browser goes on keeping its own, and nothing is sent
@@ -556,7 +557,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       if (stopped !== 'off') return Promise.resolve()
       stopped = null
       hasSaidStop = false
-      // Nothing yet, also when the account still has a copy: whether that is this page's own or another's, the sending finds out.
+      // Nothing yet, also when the account still has work: whether that is this page's own or another's, the sending finds out.
       there = yesTo === 'keepBoth' ? another(null) : null
       changes++
       tell()
