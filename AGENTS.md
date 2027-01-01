@@ -157,8 +157,8 @@ own, the work stays in the browser only. A copy never asks a portal.
 // The browser. `text()` gives what the app would write into a file, and `read` checks it as strictly as a file.
 // `show` is called when the state or the button is another.
 const kept = keepWork(browserShelf(place), text, show, portalShelf(place))
-kept.open((found, chosen) => {        // once, when the page opens
-  if (hasBegun && !chosen) return false // `chosen`: the user wants this in the place of what is on the page
+kept.open((found, instead) => {        // once, when the page opens. `found` may come again, and late
+  if (hasBegun && !instead) return false // `instead`: in the place of what is on the page
   put(read(found))
   return true
 })
@@ -184,9 +184,15 @@ kept.choose('here') // or 'account'
   counting script once the portal has an ID for it. The README of `365-portal` says it in full, "What this does not protect
   against". The names of the places only stop one app from writing over another by mistake. An app that has to keep something
   private needs a web address of its own: ask an owner first.
-- **Show every state** (`KeptState`). In `kept`, `both` and `account` the work is safe, and leaving the page asks nothing. In `failed`
-  and `elsewhere` it is on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has
-  ended.
+- **Show every state** (`KeptState`). In `kept`, `both` and `account` the work is safe, and leaving the page asks nothing. In `off`,
+  `left`, `failed` and `elsewhere` the last changes are on the page only. `kept` is also what is true while the account does not
+  answer, is full, or the sign-in has ended.
+- **Stop means stop.** From the yes on nothing more is sent. When the account still has a copy the state is `left`, and not `off`: its
+  words say so, and the button deletes that copy. Only a new yes (`turnOn`) keeps again, and writes over nothing that the user has not
+  seen.
+- **The page does not wait for the account.** It shows what this browser has at once. The account's answer may come after the user has
+  begun. Newer work from another device takes the place of this browser's only on a page without a change: then `instead` is true, as
+  it is when the user has chosen that work. Otherwise the page stays as it is, and the state is `two`.
 - **Two devices can differ.** In `two` nothing is sent until the user has chosen, and the choice replaces the other work: the words
   say to save a file first.
 - **One button, for the nearest copy.** First it removes the work from this device, and the account keeps it. Then it deletes it
