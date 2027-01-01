@@ -23,5 +23,6 @@ describe('unzipped', () => {
     large.set(file.subarray(-22), large.length - 22)
     new DataView(large.buffer).setUint16(large.length - 14, times, true)
     expect(() => unzipped(large, isAny)).toThrow(damaged)
+    expect(unzipped(large, () => false)).toEqual({})
   })
 })

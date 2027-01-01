@@ -85,7 +85,7 @@ describe('an Excel file', () => {
     const [{ contents }] = book('<row><c><v>1</v></c><c/><c><v>3</v></c></row>'.repeat(200_000))
     const lines = (contents[0] as { text: string }).text.split('\n')
     expect([lines.length, lines[0], lines.at(-1)]).toEqual([200_001, '\tA\tB\tC', '200000\t1\t\t3'])
-  })
+  }, 20_000) // half a second by itself, and several where CI runs all tests twice at once
 
   it('writes a date, a time and a percentage as Excel shows them', () => {
     const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d"/><numFmt numFmtId="165" formatCode="[Red]0.0;&quot;day&quot;"/></numFmts>' +

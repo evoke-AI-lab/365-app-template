@@ -6,16 +6,17 @@ const MOST_BYTES = 500_000_000
 
 /** The parts of a zip that `isWanted` asks for, unpacked, in the order of the zip. Throws `FileProblem`. */
 export function unzipped(file: Uint8Array, isWanted: (path: string) => boolean): Record<string, Uint8Array<ArrayBuffer>> {
-  let left = MOST_BYTES
+  let bytes = 0
   try {
-    return unzipSync(file, {
+    // First only the list at its end, which says how large each part will be. Nothing is unpacked of a file that is refused.
+    unzipSync(file, {
       filter({ name, size, originalSize }) {
-        if (!isWanted(name)) return false
-        left -= Math.max(size, originalSize)
-        if (left < 0) throw new FileProblem('damaged')
-        return true
+        if (isWanted(name)) bytes += Math.max(size, originalSize)
+        return false
       },
-    }) as Record<string, Uint8Array<ArrayBuffer>>
+    })
+    if (bytes > MOST_BYTES) throw new FileProblem('damaged')
+    return unzipSync(file, { filter: ({ name }) => isWanted(name) }) as Record<string, Uint8Array<ArrayBuffer>>
   } catch {
     throw new FileProblem('damaged')
   }

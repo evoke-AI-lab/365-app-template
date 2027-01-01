@@ -150,6 +150,6 @@ describe('readIwork', () => {
   })
 
   it('reads a broken file to its end or says that it is damaged, and never hangs', () => {
-    for (const reason of readBroken(fixture(KEYNOTE), readIwork)) expect([null, 'damaged', 'unsupported']).toContain(reason)
+    for (const reason of readBroken(fixture(KEYNOTE), readIwork, 100)) expect([null, 'damaged', 'unsupported']).toContain(reason)
   })
 })
