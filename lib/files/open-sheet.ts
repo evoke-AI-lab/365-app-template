@@ -11,6 +11,11 @@ import type { XmlToken } from './xml'
 /** As many columns as Excel and LibreOffice have. What stands further on is an error in the file. */
 const MOST_COLUMNS = 16_384
 
+/**
+ * For how many cells a row counts at least: with its number and its line it takes some 260 bytes of memory, whatever is in it. Five
+ * million rows of one cell fit into 300 bytes of a file and took more than a gigabyte. A sheet with all the 1,048,576 rows there are is read.
+ */
+const LEAST_CELLS_OF_A_ROW = 4
 /** What a row and a column say of the style of their cells. */
 const DEFAULT_STYLE = 'table:default-cell-style-name'
 
@@ -124,7 +129,6 @@ class OpenSheet {
     const text = written(this.cell, format === 'unit' ? undefined : format)
     if (text) {
       if (row.column + times > MOST_COLUMNS) throw new FileProblem('damaged')
-      this.cells.take(times)
       for (let n = 0; n < times; n++) row.cells[row.column + n] = text
       row.filled += times
     }
@@ -135,7 +139,7 @@ class OpenSheet {
   private endRow(): void {
     const { number, times, cells, filled } = this.row
     if (filled > 0) {
-      this.cells.take(filled * times)
+      this.cells.take(Math.max(filled, LEAST_CELLS_OF_A_ROW) * times)
       for (let n = 0; n < times; n++) this.rows.push({ number: String(number + n), cells })
     }
     this.row = { number: number + times, times: 1, style: undefined, cells: [], column: 0, filled: 0 }
