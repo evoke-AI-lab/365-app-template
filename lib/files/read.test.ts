@@ -31,6 +31,13 @@ describe('readFiles', () => {
     expect(error).toBeUndefined()
   })
 
+  it('finds nothing to read in a Word file whose text is all hidden, or that is empty', async () => {
+    const hidden = zipSync({ 'word/document.xml': strToU8('<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>gone</w:t></w:r></w:p>') }) as Uint8Array<ArrayBuffer>
+    const { pieces, problems } = await read([chosen('a.docx', hidden), chosen('b.docx', ''), chosen('c.txt', 'read me')])
+    expect(problems).toEqual([[1, 'empty'], [2, 'empty']])
+    expect(JSON.stringify(pieces)).not.toContain('gone')
+  })
+
   it('says of a text that no browser has room for that it is too long, and not that it is damaged', async () => {
     const log = chosen('a.log', 'one line')
     Object.defineProperty(log.file, 'size', { value: 600_000_000 })

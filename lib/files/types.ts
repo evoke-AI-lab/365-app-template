@@ -17,6 +17,7 @@ export type Chosen = { file: File; path: string }
 
 /** Why a file cannot be read. lib/i18n.ts has the words for the visitor, which have to be true for every file with this reason. */
 export type Why =
+  /** It has nothing in it, or nothing that a reader of its pages sees: all its text may be hidden. */
   | 'empty'
   /** Nothing was found in a kind of file whose pictures are not read, so it may have some. */
   | 'noText'
