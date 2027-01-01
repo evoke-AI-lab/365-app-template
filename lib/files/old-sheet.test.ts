@@ -50,6 +50,11 @@ describe('an old Excel file', () => {
     expect(textOf(book(strings, [...cell(0, 0), ...cell(1, 1), ...cell(2, 2), ...cell(3, 99)]))).toEqual([['sheet "S1"', ['\tA', '1\tab中文cd', '2\tok']]])
   })
 
+  it('has a text whose end comes after a hundred thousand records with nothing in them', () => {
+    const strings = [...record(0xfc, ...u32(1, 1), ...u16(2), 0, ...narrow('a')), ...Array<number[]>(100_000).fill(record(0x3c)).flat(), ...record(0x3c, 0, ...narrow('b'))]
+    expect(textOf(book(strings, record(0xfd, ...u16(0, 0, 0), ...u32(0))))).toEqual([['sheet "S1"', ['\tA', '1\tab']]])
+  })
+
   it('has numbers as they are shown, however they are written, and none of a chart that lies on the sheet', () => {
     const format = (code: string) => record(0x041e, ...u16(164, code.length), 0, ...narrow(code))
     const style = (id: number) => record(0xe0, ...u16(0, id), ...Array(16).fill(0))

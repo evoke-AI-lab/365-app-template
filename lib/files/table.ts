@@ -12,6 +12,8 @@ export const KNOWN_FORMATS: Record<number, Shown> = {
 /** A column of the first line takes as much at the most: a tab and the three letters of `XFD`. */
 const LETTERS = 4
 const DAY_MS = 86_400_000
+/** Excel takes no number format that is longer. */
+const LONGEST_FORMAT = 255
 /** Day 0 of Excel's calendar, and the one of files that began on an old Mac. Its 29 February 1900 is why this is not the 31st. */
 export const DAY_0 = Date.UTC(1899, 11, 30), DAY_0_MAC = Date.UTC(1904, 0, 1)
 
@@ -61,6 +63,7 @@ export const percent = (number: number) => `${Number((number * 100).toPrecision(
 
 /** What a number format of the file's own shows. */
 export function shownBy(code: string): Shown {
+  if (code.length > LONGEST_FORMAT) return null
   // What is in quotes is only text, and what is in brackets a colour or a country, unless it counts hours: `[h]:mm`.
   const plain = code.replace(/"[^"]*"|\\.|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase()
   if (plain.includes('%')) return 'percent'

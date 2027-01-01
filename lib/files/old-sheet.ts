@@ -108,7 +108,7 @@ function contentsOf(file: Bytes, from: number, to: number, book: Book): { rows: 
     } else if (kind === FORMULA_TEXT && formula) put(formula, oneLine(textIn(book, data, 0, 2, more)))
     else if (kind === OBJECT && book.isUnicode) object = data.u16(4)
     else if (kind === OBJECT_TEXT && object !== REMARK && data.u16(10) > 0) {
-      const parts = new Parts([...more], 0) // the record itself only says how long the text is
+      const parts = new Parts(more, 0) // the record itself only says how long the text is
       boxes.push(parts.text(data.u16(10), parts.u8()))
     }
   }
@@ -155,15 +155,16 @@ const NARROW = new TextDecoder('windows-1252')
 
 /** Reads on from one record to those that continue it. */
 class Parts {
+  private n = 0
+
   constructor(private readonly parts: Bytes[], private at: number) {}
 
   private get part(): Bytes {
-    while (this.parts.length > 0 && this.at >= this.parts[0].length) {
-      this.at -= this.parts[0].length
-      this.parts.shift()
+    for (; this.n < this.parts.length; this.n++) {
+      if (this.at < this.parts[this.n].length) return this.parts[this.n]
+      this.at -= this.parts[this.n].length
     }
-    if (this.parts.length === 0) throw new FileProblem('damaged')
-    return this.parts[0]
+    throw new FileProblem('damaged')
   }
 
   u8 = () => this.part.u8(this.at++)
@@ -175,7 +176,7 @@ class Parts {
     let text = ''
     let isWide = (marks & 1) !== 0
     while (text.length < length) {
-      if (this.at >= this.parts[0].length) isWide = (this.u8() & 1) !== 0
+      if (this.at >= (this.parts[this.n]?.length ?? 0)) isWide = (this.u8() & 1) !== 0
       const part = this.part
       const count = Math.min(length - text.length, Math.floor((part.length - this.at) / (isWide ? 2 : 1)))
       if (count === 0) throw new FileProblem('damaged')

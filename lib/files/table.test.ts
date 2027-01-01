@@ -35,6 +35,11 @@ describe('a number in a cell', () => {
       .toEqual(['date', 'date', 'time', 'time', 'percent', null, null, null, null])
   })
 
+  it('is as it stands when its format is longer than any, which would take a minute to understand', () => {
+    expect(shownBy('['.repeat(65_000))).toBeNull()
+    expect(shownBy(`"${'x'.repeat(250)}"yyyy`)).toBeNull()
+  })
+
   it('that no calendar has stays a number', () => {
     expect([shownNumber(1e12, 'date', DAY_0), shownNumber(0.1 + 0.2, null, DAY_0)]).toEqual(['1000000000000', '0.3'])
   })
