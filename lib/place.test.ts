@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { placeOf } from '@/lib/place'
 
 describe('placeOf', () => {
-  it('is what the shared host of 365 makes too, so that work is still found when an app gets a server or no longer needs one', () => {
-    // 365-app-host, test/files.test.mjs, has the same line.
+  it('is what the shared host and the portal of 365 make too, so that work is still found when an app gets a server or no longer needs one', () => {
+    // 365-app-host, test/files.test.mjs, and 365-portal, lib/store/place.test.ts, have the same line.
     expect(placeOf({ id: 'user-1' }, 'year-goals')).toBe('P8-XTrUQxJoLAJWhciCFu7')
   })
 

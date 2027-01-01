@@ -1,5 +1,7 @@
 import { activity, workWords, keptWords, dd365Lessons } from '../lib/i18n.ts'
-import { browserShelf, keepWork } from '../lib/kept-work.ts'
+import { isSafe, keepWork } from '../lib/kept-work.ts'
+import { browserShelf } from '../lib/browser-shelf.ts'
+import { portalShelf } from '../lib/portal-shelf.ts'
 import { entryLocale } from './room/boundary.mjs'
 import { download } from './room/records.mjs'
 import { text, readStep } from './room/model.mjs'
@@ -24,8 +26,9 @@ export function start() {
   // Only the work, and only once the user has asked for it. A response to the teacher is never kept.
   const kept = keepWork(browserShelf(stage.dataset.place), project.text, state=>{
     status()
-    if(['failed','elsewhere','unreadable'].includes(state))announce(keptWords[state][language])
-  })
+    if(!isSafe(state)&&state!=='off'&&state!=='saving')announce(keptWords[state][language])
+  }, portalShelf(stage.dataset.place))
+  const isKept=()=>isSafe(kept.state())
   const chooser=document.createElement('input')
   chooser.type='file'
   chooser.hidden=true
@@ -37,7 +40,7 @@ export function start() {
   const raw = () => reading(project.get(code), words())
   const announce = words => { news.textContent=words }
   function status(confirm=null) {
-    const dirty=project.dirty() && kept.state()!=='kept'
+    const dirty=project.dirty() && !isKept()
     window.dispatchEvent(new CustomEvent('dd365:project',{
       cancelable:true, detail:{channel:'project',dirty,confirm},
     }))
@@ -45,12 +48,24 @@ export function start() {
     for(const [op,can] of [['undo',project.canUndo()],['redo',project.canRedo()]])
       head.querySelector('[data-w="'+op+'"]').disabled=!can
   }
-  /** What becomes of the work, below it. The button stays and changes its words, so that the focus stays too. */
+  const part = name => surface.querySelector('[data-note="'+name+'"]')
+  /**
+   * What becomes of the work, below it. The first button stays and changes its words, so that the focus stays too. Who has stopped has a
+   * second one, and a choice takes the place of both.
+   */
   function note() {
-    const state=kept.state(), part=name=>surface.querySelector('[data-note="'+name+'"]')
+    const state=kept.state(), buttons=state==='two'?[]:kept.buttons()
     part('text').textContent=keptWords[state][language]
-    part('draft').hidden=!project.dirty() || state==='kept' || state==='saving'
-    part('keep').textContent=keptWords[state==='off'?'keep':'forget'][language]
+    part('draft').hidden=!project.dirty() || isKept() || state==='saving'
+    for(const [i,name] of ['keep','second'].entries()) {
+      part(name).hidden=!buttons[i]
+      part(name).dataset.kept=buttons[i]??''
+      part(name).textContent=buttons[i]?keptWords[buttons[i]][language]:''
+    }
+    for(const name of ['chooseHere','chooseAccount']) {
+      part(name).textContent=keptWords[name][language]
+      part(name).hidden=state!=='two'
+    }
   }
   function changed() {
     kept.change()
@@ -83,7 +98,8 @@ export function start() {
       <div class="activities"><button class="main-act" type="button" data-action="evidence" ${raw()?'':'disabled'}>${w('evidence')}　↗</button>
       <button type="button" data-action="reset">${w('reset')}</button></div></section></div>
       <div class="note"><span data-note="text"></span><div class="activities"><button type="button" data-action="save" data-note="draft">●　${w('draft')}　·　${w('save')}</button>
-      <button type="button" data-action="keep" data-note="keep"></button></div></div>`
+      ${['keep','second','chooseHere','chooseAccount'].map(name=>
+      `<button type="button" data-action="${name}" data-note="${name}"></button>`).join('')}</div></div>`
     note()
     if(focus) [...surface.querySelectorAll('button')].find(b=>b.dataset.action===focus||b.dataset.code===focus)?.focus({preventScroll:true})
   }
@@ -102,6 +118,13 @@ export function start() {
       announce(label('saved'))
       return true
     })
+  }
+  /** What was pressed may take its button away, and the focus with it. That goes to the first one that is there then. */
+  async function pressed(name,work) {
+    await work
+    const at=document.activeElement
+    if(part(name).hidden && (at===part(name)||at===document.body))
+      ['keep','chooseHere'].map(part).find(b=>!b.hidden)?.focus({preventScroll:true})
   }
   let ticket=0, picked=0
   chooser.addEventListener('change',async()=>{
@@ -128,11 +151,12 @@ export function start() {
     const action=b.dataset.action||b.dataset.w
     if(!action)return
     if(action==='save')return save()
-    if(action==='keep'){
-      const isOff=kept.state()==='off'
-      if(confirm(keptWords[isOff?'keepAsk':'forgetAsk'][language]))isOff?kept.turnOn():kept.turnOff()
+    if(action==='keep'||action==='second'){
+      const asked=b.dataset.kept
+      if(confirm(keptWords[asked+'Ask'][language]))pressed(action,kept.press(asked))
       return
     }
+    if(action==='chooseHere'||action==='chooseAccount')return pressed(action,kept.choose(action==='chooseHere'?'here':'account'))
     if(action==='play' && preview)return preview(surface,b,words())
     if(action==='open'){ticket++;picked=project.revision();chooser.click();return}
     if(action==='guide')return alert(activity.limit[language]+'\n\n'+label('fileHint'))
@@ -154,9 +178,12 @@ export function start() {
   window.addEventListener('hashchange',()=>{if(!assigned)select(location.hash.slice(1))})
   draw()
   status()
-  kept.open(text=>{
-    if(!project.open(text,0,false))return false
-    draw()
+  // Newer work of the account, or what the user has chosen, takes the place of what is on the page. Otherwise only an untouched page gets
+  // any. The account may answer late, when the user is on a button already: the focus stays there.
+  kept.open((text,instead)=>{
+    if(!project.open(text,instead?project.revision():0,false))return false
+    const at=surface.querySelector(':focus')
+    draw(at?.dataset.action||at?.dataset.code)
     announce(label('restored'))
     return true
   })
