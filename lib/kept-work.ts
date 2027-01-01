@@ -185,13 +185,14 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     if (mark !== null) await shelf.noteSent(mark, sent).catch(() => {})
   }
 
-  /** The account's work, which the page shows already, takes the place of this browser's. */
-  async function putHere(there: Kept) {
+  /** The account's work, which the page shows since the change `upTo`, takes the place of this browser's. */
+  async function putHere(there: Kept, upTo: number) {
     sent = there.mark
-    written = changes
+    written = upTo
     let isOurs: boolean
     try {
       isOurs = await shelf.replace(mark, { ...there, sent })
+      hasFailed = false
     } catch {
       hasFailed = true
       changes++ // what the page shows is not written yet
@@ -203,6 +204,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
   /** Deletes the copy in this browser, whichever tab wrote it. */
   async function removeHere() {
+    if (isOnlyThere) return
     try {
       await shelf.clear()
     } catch {
@@ -243,6 +245,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     if (isOnlyThere) return changes === written ? null : { text: text(), mark: newMark() }
     if (mark === sent) return null
     return inBrowser(async () => {
+      if (stopped) return null
       const here = await shelf.read()
       if (here && here.mark === mark) return here
       stop('elsewhere')
@@ -266,7 +269,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     clearTimeout(sendTimer)
     sendTimer = undefined
     if (!at365 || stopped || isTwo || sent === undefined) return
-    const upTo = changes
+    const upTo = isOnlyThere ? changes : written // what this browser has not written yet does not go along
     let work: Kept | null = null, which: Which
     try {
       work = await workToSend()
@@ -281,12 +284,19 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     isReached = true
     if (isOnlyThere) hasFailed = false
     if (which === 'gone') return gone()
-    if (which === 'two') isTwo = true
+    if (which === 'two') isTwo = state() !== 'off'
     else {
-      sent = work.mark
       unanswered.clear()
+      if (sent !== undefined) sent = work.mark
+      if (!isOnlyThere) await inBrowser(note) // and so after a removal that is under way
+      if (state() === 'off') {
+        // The user has stopped meanwhile, and the work has arrived all the same. So the page says where it is, and can delete it there.
+        stopped = null
+        isOnlyThere = true
+        sent = work.mark
+      }
       if (isOnlyThere) written = upTo
-      else await inBrowser(note)
+      if (isOnlyThere && changes !== written) sendLater()
     }
     tell()
   }
@@ -317,7 +327,8 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
           await shelf.clear()
           mark = null
           isOnlyThere = true
-        } else isTwo = true
+        } else if (there.mark !== sent || here.mark === sent) isTwo = true
+        // Otherwise the user has written on meanwhile. The account does not have that yet, so the copy stays.
       })
     } catch {
       isReached = false // or this browser did not answer: nothing was removed then either
@@ -370,7 +381,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       if (seen === 'begun') return stop('elsewhere')
       if (seen === 'shown') {
         stopped = null
-        await putHere(there)
+        await putHere(there, changes)
         return tell()
       }
       // This version of the app cannot read it. So the page shows what is here, and the visitor sees that there is something else.
@@ -429,18 +440,18 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     turnOff() {
       const asked = button()
       clearTimeout(timer)
+      // What is this browser's alone goes at once, also while something is on its way to the account.
+      if (asked !== 'forgetHere' && asked !== 'forgetAccount') return inBrowser(removeHere)
       return inAccount(async () => {
         if (isOnlyThere !== (asked === 'forgetAccount')) return // pressed twice, and the first time has done it
-        if (isOnlyThere) return removeThere()
-        if (asked === 'forgetHere' || button() === 'forgetHere') return leaveItThere()
-        return inBrowser(removeHere)
+        return isOnlyThere ? removeThere() : leaveItThere()
       })
     },
 
-    /** Call after every change of the work. Does nothing while it is off. */
+    /** Call after every change of the work. Writes nothing while it is off. */
     change() {
-      if (stopped) return
       changes++
+      if (stopped) return
       if (isOnlyThere) sendLater() // and it stays `failed` until the account has taken it: nothing else has it
       else {
         hasFailed = false
@@ -461,12 +472,14 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
         return tell() // nothing has changed, and the choice can be made again
       }
       isReached = true
+      if (stopped) return tell() // the user has stopped meanwhile, and wants nothing here
       if (which === 'account' && there) {
         if (show(there.text, true) !== 'shown') return tell()
+        const upTo = changes
         isTwo = false
         sent = there.mark
-        written = changes
-        if (!isOnlyThere) await inBrowser(() => putHere(there))
+        if (isOnlyThere) written = upTo
+        else await inBrowser(() => putHere(there, upTo))
         return tell()
       }
       isTwo = false
