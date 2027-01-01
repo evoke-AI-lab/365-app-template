@@ -165,7 +165,7 @@ App 有兩種執行方式：
    | `search` | 每種語言 15 個，每個 40 字 | 只用於 365 目錄的搜尋，不會顯示在頁面 |
    | `classroom` | 1200 字 | App 頁的「課堂用法」 |
    | `faq` | 6 條，問題 120 字，答案 600 字 | App 頁的「常見問題」 |
-   | `materials` | 6 個，名稱 80 字 | App 頁的「示範和教材」。只可以是這個 repo 內的 `.pdf`、`.docx`、`.pptx` 或 `.zip`，網址形式和圖片一樣 |
+   | `materials` | 6 個，名稱 80 字 | App 頁的「示範和教材」。只可以是這個 repo 內的 `.pdf`、`.docx`、`.pptx` 或 `.zip`，網址形式和圖片一樣，而且要寫 `main`：其他 branch 的檔案沒有人批准過 |
 
    怎樣寫：
 
@@ -448,7 +448,7 @@ A user can add files or a whole folder to a question, of any size and number. Th
    | `search` | 15 in each language, 40 characters each | Only the search of the 365 directory; it is never on a page |
    | `classroom` | 1200 characters | "In class" on the app's page |
    | `faq` | 6; question 120 characters, answer 600 | "Questions" on the app's page |
-   | `materials` | 6; name 80 characters | "Demo and materials" on the app's page. Only a `.pdf`, `.docx`, `.pptx` or `.zip` in this repository, at an address like that of a picture |
+   | `materials` | 6; name 80 characters | "Demo and materials" on the app's page. Only a `.pdf`, `.docx`, `.pptx` or `.zip` in this repository, at an address like that of a picture, and with `main` in it: nobody has approved a file on another branch |
 
    How to write it:
 

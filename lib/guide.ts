@@ -3,18 +3,21 @@
 
 const LANGUAGES = ['zh-HK', 'en'] as const
 const A_FILE_TO_TAKE = /\.(pdf|docx|pptx|zip)$/i
+/** Where a change needs somebody's approval. On another branch a file can be exchanged without one, and it is gone with the branch. */
+const ON_MAIN = /^(main|HEAD|refs\/heads\/main)\//
+/** One commit, whose files nobody can exchange. */
+const ONE_COMMIT = /^[0-9a-f]{40}\//
 
 type Fields = Record<string, unknown>
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** `owner/repo/branch/path…` of an address at which GitHub sends a file itself, or `null` for any other address. */
-function fileAt(address: unknown): string[] | null {
+/** What an address at which GitHub sends a file itself says: whose it is, and the version with the path. `null` for any other address. */
+function fileAt(address: unknown): { repoUrl: string; rest: string } | null {
   if (typeof address !== 'string' || !URL.canParse(address)) return null
   const { protocol, hostname, pathname } = new URL(address)
-  const parts = pathname.split('/').slice(1)
-  if (protocol !== 'https:') return null
-  if (hostname === 'raw.githubusercontent.com') return parts
-  return hostname === 'github.com' && parts[2] === 'raw' ? [parts[0], parts[1], ...parts.slice(3)] : null
+  const [owner, repo, ...rest] = pathname.split('/').slice(1)
+  const isFile = hostname === 'raw.githubusercontent.com' || (hostname === 'github.com' && rest.shift() === 'raw')
+  return protocol === 'https:' && isFile ? { repoUrl: `https://github.com/${owner}/${repo}`, rest: rest.join('/') } : null
 }
 
 /** Each place in `guide` that the portal refuses, and each name that it does not know and would leave out without a word. */
@@ -28,7 +31,7 @@ export function guideMistakes(guide: unknown, repoUrl: string): string[] {
     return value
   }
   function text(value: unknown, where: string, most: number) {
-    const length = typeof value === 'string' ? value.trim().length : 0
+    const length = typeof value === 'string' ? Array.from(value.trim()).length : 0 // as the portal counts: 𨋢 is one
     if (length === 0) wrong(where, 'needs a text')
     if (length > most) wrong(where, `has ${length} characters, at most ${most} are allowed`)
   }
@@ -43,8 +46,9 @@ export function guideMistakes(guide: unknown, repoUrl: string): string[] {
     value.forEach((item, i) => check(item, `${where}.${i}`))
   }
   function file(address: unknown, where: string) {
-    const [owner, repo] = fileAt(address) ?? []
-    if (`https://github.com/${owner}/${repo}`.toLowerCase() !== repoUrl.replace(/(\.git)?\/?$/, '').toLowerCase()) wrong(where, 'must be a file of this repository, at https://raw.githubusercontent.com/<owner>/<repo>/main/…')
+    const at = fileAt(address)
+    if (!at || at.repoUrl.toLowerCase() !== repoUrl.replace(/(\.git)?\/?$/, '').toLowerCase()) wrong(where, 'must be a file of this repository, at https://raw.githubusercontent.com/<owner>/<repo>/main/…')
+    else if (!ON_MAIN.test(at.rest) && !ONE_COMMIT.test(at.rest)) wrong(where, 'must be on main, where somebody approved it: …/main/… in its address')
     else if (!A_FILE_TO_TAKE.test(new URL(String(address)).pathname)) wrong(where, 'must end in .pdf, .docx, .pptx or .zip')
   }
 
@@ -69,11 +73,20 @@ export function guideMistakes(guide: unknown, repoUrl: string): string[] {
   return found
 }
 
-/** The paths in this repository of the materials that are named on `main`. An address with another version cannot be looked up here. */
+/** The paths in this repository of the materials that are named on `main`. One of a single commit cannot be looked up here. */
 export function filesOnMain(guide: unknown): string[] {
   const materials = isFields(guide) && Array.isArray(guide.materials) ? guide.materials : []
   return materials.flatMap((item) => {
-    const [, , branch, ...path] = (isFields(item) && fileAt(item.url)) || []
-    return branch === 'main' ? [decodeURIComponent(path.join('/'))] : []
+    const rest = (isFields(item) && fileAt(item.url)?.rest) || ''
+    return ON_MAIN.test(rest) ? [decoded(rest.replace(ON_MAIN, ''))] : []
   })
+}
+
+/** An address that is not written well names no file, which the test then says with its path. */
+function decoded(path: string): string {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
 }
