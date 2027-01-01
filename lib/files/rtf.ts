@@ -3,11 +3,15 @@ import { decoderOf } from './code-page'
 import { hidesText, type HidingStyle } from './hiding-style'
 import { Lines, once } from './lines'
 import { textSections, type Reading } from './section'
+import { inFont, isPictureFont, symbolOfField } from './symbol-font'
 import { FileProblem } from './types'
 
 type PartName = 'text' | 'boxes' | 'headers' | 'footnotes' | 'comments'
-/** What holds until the end of a group. `part` is null in one that says nothing to a reader. */
-type State = { part: PartName | null; isFonts: boolean; isStyles: boolean; font: number; fallback: number; isDeleted: boolean; isHidden: boolean; isInTable: boolean; heading: number }
+/** What holds until the end of a group. `part` is null in one that says nothing to a reader, and a field whose code was enough needs no result. */
+type State = {
+  part: PartName | null; isFonts: boolean; isStyles: boolean; isCode: boolean; needsNoResult: boolean
+  font: number; fallback: number; isDeleted: boolean; isHidden: boolean; isInTable: boolean; heading: number
+}
 
 /** Groups whose text stands beside the page or in a place of its own. */
 const PARTS = new Map<string, PartName>([
@@ -29,6 +33,8 @@ const CHARACTERS = new Map([
 const CODE_PAGES: Record<number, number> = {
   0: 1252, 77: 10_000, 128: 932, 129: 949, 134: 936, 136: 950, 161: 1253, 162: 1254, 163: 1258, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 222: 874, 238: 1250,
 }
+/** Longer than the code of any symbol, and than the names of the fonts that matter. */
+const MOST_CODE = 200, MOST_NAME = 40
 /** No program puts so many groups into each other, but a broken file may, and each of them takes memory. */
 const MOST_GROUPS = 10_000
 
@@ -46,7 +52,10 @@ export function readRtf(file: Uint8Array): Reading {
   const decode = decoding()
   const styles = styling()
   const groups: State[] = []
-  let state: State = { part: 'text', isFonts: false, isStyles: false, font: -1, fallback: 1, isDeleted: false, isHidden: false, isInTable: false, heading: 0 }
+  let state: State = {
+    part: 'text', isFonts: false, isStyles: false, isCode: false, needsNoResult: false, font: -1, fallback: 1, isDeleted: false, isHidden: false, isInTable: false, heading: 0,
+  }
+  let fieldCode = ''
   let bytes: number[] = [] // of a text in a code page, where a character may have two
   let skip = 0 // what stands after a character of Unicode for programs that do not know it
   let isFirst = false // nothing has come yet in this group: only there a star has a meaning
@@ -63,7 +72,17 @@ export function readRtf(file: Uint8Array): Reading {
   /** Leaves out one of the characters that stand there for older programs, when there is one left. A whole word counts as one. */
   const skipOne = () => skip > 0 && skip-- > 0
   const byte = (value: number) => {
-    if (value >= SPACE && !skipOne() && isSeen()) bytes.push(value)
+    if (value < SPACE || skipOne()) return
+    if (state.isFonts) decode.name(value)
+    else if (state.isCode && fieldCode.length < MOST_CODE) fieldCode += String.fromCharCode(value)
+    else if (isSeen()) bytes.push(value)
+  }
+  /** Word writes a symbol as a field that has no result: only its code says which one it is. */
+  const endCode = () => {
+    const symbol = symbolOfField(fieldCode)
+    add(symbol)
+    state.needsNoResult = symbol !== ''
+    fieldCode = ''
   }
 
   function word(name: string, value: number | null): void {
@@ -73,10 +92,12 @@ export function readRtf(file: Uint8Array): Reading {
     if (isStarred && !SHOWN.has(name)) state.part = null
     isStarred = false
     if (name === 'fonttbl') state.isFonts = true
+    if (name === 'panose' || name === 'falt') state.isFonts = false // what its name is not: numbers, and another font in its place
     if (state.isFonts) decode.font(name, value ?? 0)
     if (name === 'stylesheet') state.isStyles = true
     if (state.isStyles) styles.word(name, value)
-    if (NOT_SHOWN.has(name)) state.part = null
+    if (name === 'fldinst') state.isCode = true
+    if (NOT_SHOWN.has(name) || (name === 'fldrslt' && state.needsNoResult)) state.part = null
     if (!state.part) return
     state.part = PARTS.get(name) ?? state.part
 
@@ -84,7 +105,7 @@ export function readRtf(file: Uint8Array): Reading {
     const character = CHARACTERS.get(name)
     if (character) add(character)
     else if (name === 'u') {
-      add(String.fromCharCode((value ?? 0) & 0xffff))
+      add(inFont(decode.fontName(state.font), String.fromCharCode((value ?? 0) & 0xffff)))
       skip = state.fallback
     } else if (name === 'uc') state.fallback = Math.max(0, value ?? 1)
     else if (name === 'f') state.font = value ?? 0
@@ -124,7 +145,9 @@ export function readRtf(file: Uint8Array): Reading {
       isStarred = false
       const before = groups.pop()!
       if (state.part && state.part !== before.part) parts[state.part].end()
+      const isEndOfCode = state.isCode && !before.isCode
       state = before
+      if (isEndOfCode) endCode()
     } else if (c === TAB) word('tab', null)
     else if (c !== CONTROL) byte(c)
     else if (isLetter(file[at])) {
@@ -164,9 +187,9 @@ export function readRtf(file: Uint8Array): Reading {
   }
 }
 
-/** Reads what stands in a code page: that of the font, when it has one of its own, or else that of the file. */
+/** Reads what stands in a code page: that of the font, when it has one of its own, or else that of the file. Some fonts have pictures in it. */
 function decoding() {
-  const fonts = new Map<number, number>()
+  const fonts = new Map<number, number>(), names = new Map<number, string>()
   const decoders = new Map<number, TextDecoder>()
   let ofFile = 1252
   let named = 0 // the font of which the table is speaking
@@ -175,16 +198,22 @@ function decoding() {
     decoders.set(codePage, known)
     return known
   }
+  const fontName = (font: number) => names.get(font) ?? ''
   return {
+    fontName,
     page(codePage: number) {
       ofFile = codePage
+    },
+    /** One more letter of the name of the font, which ends with a semicolon. */
+    name(letter: number) {
+      if (letter !== code(';') && fontName(named).length < MOST_NAME) names.set(named, fontName(named) + String.fromCharCode(letter))
     },
     font(name: string, value: number) {
       if (name === 'f') named = value
       else if (name === 'fcharset' && CODE_PAGES[value]) fonts.set(named, CODE_PAGES[value])
       else if (name === 'cpg') fonts.set(named, value)
     },
-    text: (bytes: number[], font: number) => decoder(fonts.get(font) ?? ofFile).decode(Uint8Array.from(bytes)),
+    text: (bytes: number[], font: number) => (isPictureFont(fontName(font)) ? inFont(fontName(font), String.fromCharCode(...bytes)) : decoder(fonts.get(font) ?? ofFile).decode(Uint8Array.from(bytes))),
   }
 }
 

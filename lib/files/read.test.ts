@@ -58,6 +58,15 @@ describe('readFiles', () => {
     ])
   })
 
+  it('has a mark for a symbol that only its font explains, and tells the AI that it stands for one', async () => {
+    const text = (inside: string) => zipSync({ 'word/document.xml': strToU8(`<w:p><w:r>${inside}</w:r></w:p>`) }) as Uint8Array<ArrayBuffer>
+    const known = text('<w:sym w:font="Symbol" w:char="F057"/><w:sym w:font="Arial" w:char="00B0"/>')
+    const unknown = text('<w:sym w:font="Webdings" w:char="F057"/><w:t>\uf061</w:t>')
+    expect((await read([chosen('a.docx', known), chosen('b.docx', unknown)])).pieces).toEqual([
+      { label: 'File 1', text: 'Ω°' }, { label: 'File 2', text: '\ufffd\ufffd' }, { label: 'File 2: symbols that stand in it as \ufffd were not read' },
+    ])
+  })
+
   it('does not say that a file is empty when it may have pictures that are not read', async () => {
     expect((await read([chosen('scan.rtf', '{\\rtf1{\\pict 00}}')])).problems).toEqual([[1, 'noText']])
   })

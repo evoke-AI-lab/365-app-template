@@ -54,6 +54,13 @@ describe('an RTF file', () => {
     expect(textOf('2019\\u8211\\endash 2020, a\\u20013\\par Next, \\uc2 b\\u25991\\-\\b c\\uc0\\u233\\par d')).toEqual([['', { text: '2019–2020, a中Next, b文cé\nd' }]])
   })
 
+  it('has the letter for a symbol, as Word writes it: a field without a result, or a letter in another font', () => {
+    const fonts = '{\\fonttbl{\\f3\\fbidi \\fdecor\\fcharset2\\fprq2{\\*\\panose 05050102010706020507}Symbol;}{\\f5\\fnil\\fcharset2 Wingdings;}{\\f6 Arial{\\*\\falt Symbol};}}'
+    const field = (code: string, result = '') => `{\\field{\\*\\fldinst {\\b SYMBOL ${code} \\\\s 12}}{\\fldrslt\\f3\\fs24${result}}}`
+    const body = `7 ${field('87 \\\\f "Symbol"')}, ${field('163 \\\\f "Symbol"', " \\'a3")}, ${field('63 \\\\f "Webdings"')}, {\\f3 \\'61\\u-3998\\'62}, {\\f5\\u61692 ?}, {\\f6 a}, {\\v ${field('87')}}{\\field{\\*\\fldinst PAGE}{\\fldrslt 8}}`
+    expect(textOf(fonts + body)).toEqual([['', { text: '7 Ω, ≤, \ufffd, αβ, ✓, a, 8' }]])
+  })
+
   it('has a tab where there is one as it is, and not only where a word says it', () => {
     expect(textOf('a\tb\\tab c')).toEqual([['', { text: 'a\tb\tc' }]])
   })

@@ -1,5 +1,6 @@
 import { HEAD_BYTES, kindOf, type DocumentKind } from './kind'
-import { UNREAD, type Reading } from './section'
+import { UNREAD, type Reading, type Unread } from './section'
+import { NO_LETTER, withoutPrivate } from './symbol-font'
 import { decodeText } from './text'
 import { FileProblem, type Chosen, type Piece, type Why } from './types'
 
@@ -67,16 +68,20 @@ async function readingOf(kind: DocumentKind, bytes: Uint8Array): Promise<Reading
 }
 
 async function* readDocument(kind: DocumentKind, file: File, label: string): AsyncGenerator<Piece> {
-  const { sections, unread = [], bytes, pdf } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
+  const { sections, unread, bytes, pdf } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
   if (pdf) return yield* (await import('./pdf')).readPdf(new Blob([pdf]), label)
   if (sections.length === 0) throw new FileProblem(bytes ? 'empty' : 'noText')
   const { readPicture } = await import('./picture')
   const seen = new Set<string>()
+  const left = new Set<Unread>([...(bytes ? [] : ['pictures' as const]), ...(unread ?? [])])
   for (const { name, contents } of sections) {
     const where = name ? `${label}, ${name}` : label
     for (const content of contents) {
-      if ('text' in content) yield { label: where, text: content.text }
-      else if (!seen.has(content.picture)) {
+      if ('text' in content) {
+        const text = withoutPrivate(content.text)
+        if (text.includes(NO_LETTER)) left.add('symbols')
+        yield { label: where, text }
+      } else if (!seen.has(content.picture)) {
         seen.add(content.picture) // the school's crest on every slide is sent once
         try {
           const picture = await readPicture(new Blob([bytes?.(content.picture) ?? '']), LEAST_SIDE)
@@ -88,5 +93,5 @@ async function* readDocument(kind: DocumentKind, file: File, label: string): Asy
       }
     }
   }
-  for (const what of [...(bytes ? [] : ['pictures' as const]), ...unread]) yield { label: `${label}: ${UNREAD[what]} were not read` }
+  for (const what of left) yield { label: `${label}: ${UNREAD[what]} were not read` }
 }

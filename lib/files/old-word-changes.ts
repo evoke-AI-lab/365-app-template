@@ -3,12 +3,12 @@ import type { Bytes } from './bytes'
 const TABLE_SHAPE = 0xd608, TABS = 0xc615
 /** How long the value of a change is, by the highest three bits of its number. 6 says it itself. */
 const VALUE_LENGTH = [1, 1, 2, 4, 2, 2, 0, 3]
-const DELETED = 0x0800, HIDDEN = 0x083c, STYLE = 0x4a30, SYMBOL = 0x6a09
+const DELETED = 0x0800, HIDDEN = 0x083c, STYLE = 0x4a30, FONT = 0x4a4f, SYMBOL = 0x6a09
 /** A change for a whole piece of the text may be said by a short number of its own. */
 const SHORT = new Map([[0x41, DELETED], [0x5c, HIDDEN]])
 
-/** What matters here of the look of characters. What is not there is not said, and holds as it was. `hidden` is for `isHidden`. */
-export type Looks = { isDeleted?: boolean; hidden?: number; style?: number; isSymbol?: boolean }
+/** What matters here of the look of characters. What is not there is not said, and holds as it was. `hidden` is for `isHidden`, and `symbol` is one that somebody inserted. */
+export type Looks = { isDeleted?: boolean; hidden?: number; style?: number; font?: number; symbol?: { font: number; number: number } }
 
 /** The changes to a look that stand after each other in a Word 97–2003 file, each by its number and with its value. */
 export function* changesOf(bytes: Bytes): Generator<{ number: number; value: Bytes }> {
@@ -29,7 +29,8 @@ export function looksOf(changes: Bytes): Looks {
   const looks: Looks = {}
   for (const { number, value } of changesOf(changes)) {
     if (number === STYLE) looks.style = value.u16(0)
-    else if (number === SYMBOL) looks.isSymbol = true
+    else if (number === FONT) looks.font = value.u16(0)
+    else if (number === SYMBOL) looks.symbol = { font: value.u16(0), number: value.u16(2) }
     else change(looks, number, value.u8(0))
   }
   return looks

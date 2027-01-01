@@ -9,6 +9,7 @@ export const UNREAD = {
   pictures: 'pictures and charts in it, if there are any,',
   comments: 'comments in it, if there are any,',
   units: 'units that its cells show beside a number, such as a currency,',
+  symbols: 'symbols that stand in it as \ufffd',
 }
 export type Unread = keyof typeof UNREAD
 

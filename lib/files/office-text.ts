@@ -3,6 +3,7 @@ import { Lines } from './lines'
 import { HiddenText } from './office-hidden'
 import type { OfficePackage } from './office-package'
 import type { Content } from './section'
+import { inFont, symbolOf } from './symbol-font'
 import { tokensOf } from './xml'
 
 /** Its text is not on the page: a copy for older programs of what came just before, the stops of the tabulator, and a look that somebody changed. */
@@ -29,7 +30,7 @@ export function contentsOf(file: OfficePackage, path: string, allowed: Allowance
   for (const token of tokensOf(file.xml(path))) {
     if (!hidden) hiding.take(token)
     if (token.kind === 'text') {
-      if (token.inside === 't' && !hidden && !hiding.isHidden) lines.add(token.text)
+      if (token.inside === 't' && !hidden && !hiding.isHidden) lines.add(inFont(hiding.font, token.text))
       continue
     }
     if (NOT_SHOWN.has(token.name)) {
@@ -50,6 +51,7 @@ export function contentsOf(file: OfficePackage, path: string, allowed: Allowance
     else if (hiding.isHidden) continue
     else if (name === 'tab') lines.add('\t')
     else if (name === 'br' || name === 'cr') lines.add('\n')
+    else if (name === 'sym' && attributes['w:char']) lines.add(symbolOf(attributes['w:font'] ?? '', parseInt(attributes['w:char'], 16) || 0))
     else if (name === 'pStyle' && HEADING.test(attributes['w:val'] ?? '')) lines.add(`${'#'.repeat(Number(attributes['w:val'].at(-1)))} `)
     else if (name === 'blip' || name === 'imagedata') {
       const picture = named.get(attributes['r:embed'] ?? attributes['r:id'] ?? '')

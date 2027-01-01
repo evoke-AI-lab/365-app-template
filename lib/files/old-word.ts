@@ -3,8 +3,10 @@ import type { Bytes } from './bytes'
 import { Lines, once } from './lines'
 import { looksOfPiece, type Looks } from './old-word-changes'
 import { marksOf, type Paragraph } from './old-word-marks'
+import { pictureFonts } from './old-word-fonts'
 import { hidingStyles } from './old-word-styles'
 import { textSections, type Section } from './section'
+import { symbolOfField } from './symbol-font'
 import { FileProblem } from './types'
 
 /** Where the head of the file says things: its version, its marks, how many characters each part has, and where the lists are. */
@@ -12,8 +14,8 @@ const VERSION = 0x02, FLAGS = 0x0a, COUNTS = 0x4c, LISTS = 0x9a
 const HAS_PASSWORD = 0x0100, OTHER_TABLE = 0x0200
 /** How the file begins. Before Word 97 everything stood elsewhere, and a trial version of it began in the new way already. */
 const WORD_97 = 0xa5ec, WORD_6 = 0xa5dc, FIRST_VERSION = 0xc0
-/** The numbers of the lists: of the styles, of the pages about characters and about paragraphs, and of the pieces of the text. */
-const STYLES = 1, CHARACTERS = 12, PARAGRAPHS = 13, PIECES = 33
+/** The numbers of the lists: of the styles, of the pages about characters and about paragraphs, of the fonts, and of the pieces of the text. */
+const STYLES = 1, CHARACTERS = 12, PARAGRAPHS = 13, FONTS = 15, PIECES = 33
 
 /** The parts of the text in the order in which they follow each other. The macros are of Word 6. */
 const PARTS = ['text', 'footnotes', 'headers', 'macros', 'comments', 'endnotes', 'boxes', 'boxesInHeaders'] as const
@@ -36,7 +38,7 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
 
   const list = (n: number) => table.within(word.u32(LISTS + n * 8), word.u32(LISTS + n * 8 + 4))
   const where = { characters: list(CHARACTERS), paragraphs: list(PARAGRAPHS) }
-  const all = textOf(word, list(PIECES), marksOf(word, where, stream('Data'), hidingStyles(list(STYLES))))
+  const all = textOf(word, list(PIECES), marksOf(word, where, stream('Data'), hidingStyles(list(STYLES)), pictureFonts(list(FONTS))))
   const allowed = textAllowance()
   let from = 0
   const parts = Object.fromEntries(PARTS.map((name, n) => [name, readable(all.slice(from, (from += word.u32(COUNTS + n * 4))), allowed)])) as Record<(typeof PARTS)[number], string>
@@ -82,10 +84,10 @@ const WINDOWS_1252 = new TextDecoder('windows-1252')
 function marked(c: string, at: number, marks: ReturnType<typeof marksOf>, ofPiece: Looks): string {
   // A mark of a field stays, also when it was deleted: without one of the three the others say something else.
   if (c === FIELD || c === FIELD_RESULT || c === FIELD_END) return c
-  if (marks.isDeleted(at, ofPiece) || marks.isSymbol(at)) return '\0'
+  if (marks.isDeleted(at, ofPiece)) return '\0'
   // Also where it is hidden, the end of a paragraph keeps apart what stands before and after it, and so does the end of a cell.
   if (c === PARAGRAPH_END || c === CELL_END) return ending(c, marks.paragraph(at))
-  return marks.isHidden(at, ofPiece) ? '\0' : c
+  return marks.isHidden(at, ofPiece) ? '\0' : marks.shown(at, c)
 }
 
 function ending(c: string, { end, isInTable, heading }: Paragraph): string {
@@ -116,7 +118,7 @@ function readable(part: string, allowed: Allowance): string {
       const isCode = fields.pop()
       if (isCode) codes--
       if (c === FIELD_RESULT) fields.push(false)
-      else if (isCode && codes === 0 && code.length < MOST_SOUNDED) lines.add(SOUNDED.exec(code)?.[1] ?? '')
+      else if (isCode && codes === 0 && code.length < MOST_SOUNDED) lines.add(SOUNDED.exec(code)?.[1] ?? symbolOfField(code))
     } else if (codes > 0) code += c
     else if (c === CELL_END) lines.endCell()
     else if (c === IN_CELL) lines.endInCell()

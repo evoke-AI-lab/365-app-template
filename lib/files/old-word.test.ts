@@ -116,6 +116,18 @@ describe('an old Word file', () => {
     expect(() => read(onEachOther.file({ Data }))).toThrow(expect.objectContaining({ why: 'damaged' }))
   })
 
+  it('has the letter for a symbol, also where somebody only changed the font, and a mark for one that no letter stands for', () => {
+    const made = word([['7 (, aW, (, (.', true]])
+    const names = ['Arial', 'Symbol', 'Webdings'].map((name) => [39 + name.length * 2 + 2, ...Array<number>(39).fill(0), ...[...name].flatMap((c) => [c.charCodeAt(0), 0]), 0, 0]).flat()
+    made.table.set([3, 0, 0, 0, ...names], 3072)
+    const head = new DataView(made.main.buffer, 0x9a + 15 * 8)
+    head.setUint32(0, 3072, true)
+    head.setUint32(4, 4 + names.length, true)
+    const symbol = (font: number, number: number) => [0x09, 0x6a, font, 0, number, 0xf0], font = (number: number) => [0x4f, 0x4a, number, 0]
+    say(made, CHARACTERS, [[2, ...font(0)], [1, ...symbol(1, 0x57)], [2], [2, ...font(1)], [2], [1, ...symbol(0, 0x57)], [2], [1, ...symbol(2, 0x57)], [1]])
+    expect(read(made.file())).toEqual([{ name: '', contents: [{ text: '7 Ω, αΩ, \ufffd, \ufffd.' }] }])
+  })
+
   it('that was saved in a hurry has no text that was deleted or hidden as a whole piece', () => {
     /** `about` are the two bytes about the second piece, and `changes` are what stands before all pieces. */
     const given = (about: number, ...changes: number[][]) => {

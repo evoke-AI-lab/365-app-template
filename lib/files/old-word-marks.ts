@@ -1,6 +1,7 @@
 import { Allowance } from './allowance'
 import type { Bytes } from './bytes'
 import { changesOf, isHidden, looksOf, type Looks } from './old-word-changes'
+import { inFont, symbolOf } from './symbol-font'
 import { FileProblem } from './types'
 
 /** What the end of a paragraph means for its text: the end of a cell or of a row of a table, or the level of a heading. `style` is the number of its style. */
@@ -18,11 +19,13 @@ const OF_PARAGRAPHS = [IN_TABLE, ROW_END, INNER_CELL, INNER_ROW_END]
 
 /**
  * What a Word 97–2003 file says about its text beside it, by the place of the text in the file: what each paragraph is, and which
- * characters nobody sees. `where` are the two lists of pages, and `hiding` the numbers of the styles that hide their text.
+ * characters nobody sees. `where` are the two lists of pages, `hiding` the numbers of the styles that hide their text, and `fonts`
+ * those that have pictures in the places of letters.
  */
-export function marksOf(word: Bytes, where: { characters: Bytes; paragraphs: Bytes }, data: Bytes | undefined, hiding: Set<number>) {
+export function marksOf(word: Bytes, where: { characters: Bytes; paragraphs: Bytes }, data: Bytes | undefined, hiding: Set<number>, fonts: Map<number, string>) {
   const characters = finder(runsOf(word, where.characters, 1, (page, at) => {
     const looks = at === 0 ? PLAIN_LOOKS : looksOf(page.within(at + 1, page.u8(at)))
+    if (looks.font !== undefined && !fonts.has(looks.font)) delete looks.font
     return Object.keys(looks).length > 0 ? looks : null
   }), PLAIN_LOOKS)
   const elsewhere = changesElsewhere(data)
@@ -31,8 +34,11 @@ export function marksOf(word: Bytes, where: { characters: Bytes; paragraphs: Byt
     paragraph,
     /** Deleted, but still there for whoever goes through the changes. `ofPiece` is the look of the whole piece, which comes later. */
     isDeleted: (at: number, ofPiece: Looks) => ofPiece.isDeleted ?? characters(at).isDeleted ?? false,
-    /** A symbol stands in the text as a bracket, and its own character is of a font that says nothing without it. */
-    isSymbol: (at: number) => characters(at).isSymbol ?? false,
+    /** What a character shows. One that somebody inserted as a symbol stands in the text as a bracket. */
+    shown(at: number, c: string): string {
+      const { symbol, font = -1 } = characters(at)
+      return symbol ? symbolOf(fonts.get(symbol.font) ?? '', symbol.number) : c < ' ' ? c : inFont(fonts.get(font) ?? '', c)
+    },
     isHidden(at: number, ofPiece: Looks) {
       const { hidden, style = -1 } = characters(at)
       return isHidden(ofPiece.hidden ?? hidden, hiding.size > 0 && hiding.has(style) !== hiding.has(paragraph(at).style))

@@ -3,7 +3,7 @@ import { tokensOf, type XmlToken } from './xml'
 
 type Styles = Map<string, HidingStyle<string>>
 /** A paragraph or a run of characters that is open. `paragraph` and `style` are the names of the styles that hold for it. */
-type Open = { isRun: boolean; isInHidden: boolean; paragraph?: string; style?: string; hides?: boolean }
+type Open = { isRun: boolean; isInHidden: boolean; paragraph?: string; style?: string; hides?: boolean; font?: string }
 
 /** In Word a look is on when its element is there, unless that says otherwise. */
 const isOn = (attributes: Record<string, string>) => !/^(0|false|off)$/.test(attributes['w:val'] ?? '')
@@ -22,7 +22,7 @@ export function hidingStylesOf(xml: string): Styles {
   return styles
 }
 
-/** Knows of the text that comes next in a Word document whether it is hidden. `styles` are those of the whole document. */
+/** Knows of the text that comes next in a Word document whether it is hidden, and its font where it says one. `styles` are those of the whole document. */
 export class HiddenText {
   private readonly open: Open[] = []
 
@@ -41,6 +41,7 @@ export class HiddenText {
       // What a paragraph says itself of its characters is about the mark at its end.
       else if (name === 'rStyle' && last.isRun) last.style = token.attributes['w:val']
       else if (name === 'vanish' && last.isRun) last.hides = isOn(token.attributes)
+      else if (name === 'rFonts' && last.isRun) last.font = token.attributes['w:ascii']
     }
   }
 
@@ -48,6 +49,10 @@ export class HiddenText {
     const last = this.open.at(-1)
     if (!last) return false
     return last.isInHidden || (last.isRun && (last.hides ?? this.isByStyle(last)))
+  }
+
+  get font(): string {
+    return this.open.at(-1)?.font ?? ''
   }
 
   /** A style of characters that hides, in a paragraph whose style hides as well, shows its text again: so Word does it. */
