@@ -32,7 +32,7 @@ const CODE_PAGES: Record<number, number> = {
 const MOST_GROUPS = 10_000
 
 const code = (c: string) => c.charCodeAt(0)
-const OPEN = code('{'), CLOSE = code('}'), CONTROL = code('\\'), HEX = code("'"), STAR = code('*'), SPACE = code(' '), MINUS = code('-')
+const OPEN = code('{'), CLOSE = code('}'), CONTROL = code('\\'), HEX = code("'"), STAR = code('*'), SPACE = code(' '), MINUS = code('-'), TAB = code('\t')
 const isLetter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
 const isDigit = (c: number) => c >= 48 && c <= 57
 
@@ -59,14 +59,15 @@ export function readRtf(file: Uint8Array): Reading {
     if (bytes.length > 0) add(decode.text(bytes, state.font))
     bytes = []
   }
+  /** Leaves out one of the characters that stand there for older programs, when there is one left. A whole word counts as one. */
+  const skipOne = () => skip > 0 && skip-- > 0
   const byte = (value: number) => {
-    if (value < SPACE) return
-    if (skip > 0) skip--
-    else if (isSeen()) bytes.push(value)
+    if (value >= SPACE && !skipOne() && isSeen()) bytes.push(value)
   }
 
   function word(name: string, value: number | null): void {
     flush()
+    if (skipOne()) return
     const isOn = value !== 0
     if (isStarred && !SHOWN.has(name)) state.part = null
     isStarred = false
@@ -122,7 +123,8 @@ export function readRtf(file: Uint8Array): Reading {
       const before = groups.pop()!
       if (state.part && state.part !== before.part) parts[state.part].end()
       state = before
-    } else if (c !== CONTROL) byte(c)
+    } else if (c === TAB) word('tab', null)
+    else if (c !== CONTROL) byte(c)
     else if (isLetter(file[at])) {
       const from = at
       while (isLetter(file[at])) at++
@@ -144,6 +146,7 @@ export function readRtf(file: Uint8Array): Reading {
       else if (symbol === 10 || symbol === 13) word('par', null)
       else if (symbol === code('~')) byte(SPACE)
       else if (symbol === code('_')) byte(MINUS)
+      else skipOne()
     }
     if (!(at <= file.length)) throw new FileProblem('damaged') // it ends before its last bracket, or `at` is no number at all
   } while (groups.length > 0)

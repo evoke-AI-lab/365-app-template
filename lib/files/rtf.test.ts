@@ -50,6 +50,14 @@ describe('an RTF file', () => {
     expect(textOf("\\u20013?\\u25991\\'a4{\\uc2\\u-10179\\'3f\\'3f\\u-8704\\'3f\\'3f}{\\uc0\\u8364 5}\\u233 e{\\b f}")).toEqual([['', { text: '中文😀€5éf' }]])
   })
 
+  it('has it once also when a word stands there and not a letter, and then goes on with what comes after that word', () => {
+    expect(textOf('2019\\u8211\\endash 2020, a\\u20013\\par Next, \\uc2 b\\u25991\\-\\b c\\uc0\\u233\\par d')).toEqual([['', { text: '2019–2020, a中Next, b文cé\nd' }]])
+  })
+
+  it('has a tab where there is one as it is, and not only where a word says it', () => {
+    expect(textOf('a\tb\\tab c')).toEqual([['', { text: 'a\tb\tc' }]])
+  })
+
   it('leaves out pictures, styles, how a field is made, and every group that it does not know', () => {
     const picture = "{\\pict\\wmetafile8 0102ff}{\\*\\shppict{\\pict\\bin5 {{}}\\ ab}}{\\object{\\*\\objdata 01}{\\result old}}"
     const body = `{\\stylesheet{\\s1 Heading;}}{\\info{\\author Somebody}}a${picture}{\\field{\\*\\fldinst PAGE}{\\fldrslt 7}}{\\*\\unknown{\\b x}}{\\v0 b}{\\deleted gone}\\~\\{c\\}\\_d`
