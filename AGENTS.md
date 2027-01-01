@@ -146,9 +146,9 @@ In `answer`, `withFiles` puts them before the question, and tells the AI that wh
 ## Work that stays
 
 An app may keep a user's work until the next visit. It lies in the browser, and in the user's 365 account too, where the same user
-finds it on another device. The app does the same for both, and the portal decides: a super admin ticks "Keeps users' work at the portal"
-in the app's form there. It is not in the app's code or in `365.json`. Without the tick, and in a copy on its own, the work stays in
-the browser only, and a copy never asks a portal.
+finds it on another device. The app does the same for both, and the portal decides: a super admin ticks "Keeps users' work at the
+portal" in the app's form there, and nothing in the app's code or in `365.json` says so. Without the tick, and in a copy on its
+own, the work stays in the browser only. A copy never asks a portal.
 
 ```ts
 // The page, on the server: `place` may go to the browser, `user.id` may not.
@@ -168,7 +168,7 @@ kept.change() // after every change; it writes when the user pauses, or leaves
 const asked = kept.button()
 if (await saysYes(keptWords[`${asked}Ask`][locale])) {
   if (asked === 'keep' || asked === 'keepBoth') kept.turnOn(asked)
-  else kept.turnOff() // deletes what the button named, and nothing else
+  else kept.turnOff(asked) // deletes what the button named, and nothing else
 }
 // In the state `two` there are two buttons in its place, keptWords.chooseHere and keptWords.chooseAccount:
 kept.choose('here') // or 'account'
@@ -178,11 +178,12 @@ kept.choose('here') // or 'account'
   of the button that is shown: `keepAsk` for this browser, `keepBothAsk` when the work goes to the account as well. They say who can
   read it, that it stays until it is deleted, and where. Offer to delete it on the same screen. The words are there (`keptWords` in
   `lib/i18n.ts`), and an app from `pnpm classroom` does all this already.
-- **Nothing private, for one more reason:** no name, mark, health or family matter of a pupil. Every app under 365 has the same
-  address, so the scripts of each can read and delete what is in the browser. What is in the account they can read, change and
-  delete too, for the user who is signed in: another app's script, and Google's counting script once the portal has an ID for it. The
-  README of `365-portal` says it in full, "What this does not protect against". The names keep work apart by mistake only, not from
-  an app that means harm. An app that has to keep something private needs a web address of its own: ask an owner first.
+- **Nothing private:** no name, mark, health or family matter of a pupil. Every app under 365 has the same address, so the scripts
+  of each can read and delete what is in the browser. The account is one more reason: other scripts at the portal's address can
+  read, change and delete what an app keeps there for the user who is signed in. That is the script of any other app, and Google's
+  counting script once the portal has an ID for it. The README of `365-portal` says it in full, "What this does not protect
+  against". The names of the places only stop one app from writing over another by mistake. An app that has to keep something
+  private needs a web address of its own: ask an owner first.
 - **Show every state** (`KeptState`). In `kept`, `both` and `account` the work is safe, and leaving the page asks nothing. In `failed`
   and `elsewhere` it is on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has
   ended.
