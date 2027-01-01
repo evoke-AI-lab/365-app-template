@@ -16,7 +16,8 @@ along, so go on in that folder.
 **Any other app:**
 
 1. "Use this template" on GitHub, clone your repository, `pnpm install`, `cp .env.example .env.local`, a branch.
-2. `365.json`: `slug`, `name`, `tagline`, `description`, `author`, `repoUrl`, and `usesAi` ("AI" below).
+2. `365.json`: `slug`, `name`, `tagline`, `description`, `author`, `repoUrl`, `usesAi` ("AI" below), and `guide` ("What
+   teachers find" below).
 3. Replace the demo: `app/page.tsx`, `app/DemoForm.tsx`, `app/api/chat/`, and the tests beside them.
 4. Delete what makes other apps: `classroom/`, `scripts/classroom.mjs`, its test, the `classroom` line in `package.json`, and
    `pnpm remove esbuild @next/env qrcode-generator`, with their line in "Packages". Keep everything else: it is what lets the app
@@ -37,6 +38,7 @@ along, so go on in that folder.
 | `lib/storage.ts` | `storageKey()`: names for browser storage |
 | `lib/kept-work.ts`, `lib/browser-shelf.ts`, `lib/portal-shelf.ts`, `lib/place.ts` | A user's work that stays until the next visit, in the browser and in their 365 account ("Work that stays" below) |
 | `lib/config.ts`, `lib/identity.ts`, `proxy.ts`, `next.config.ts` | How the app knows the portal and refuses strangers. Leave them as they are |
+| `lib/guide.ts` | What `guide` in `365.json` may hold. Only its test uses it |
 | `rules.test.ts` | Checks the rules below that a machine can check |
 
 ## Commands
@@ -264,6 +266,19 @@ web fonts, trackers and analytics.
   already can be read (`aria-live="polite"`). After a failure, what the user typed is still there.
 - **Ask before a user's work is lost,** by a "start again" or by leaving the page.
 - **Short, plain words,** for a teacher in a hurry and a pupil who reads slowly, in both languages.
+
+## What teachers find
+
+`guide` in `365.json` is what the portal shows to a teacher who does not know the app yet, and what the directory's search goes by:
+`search`, `classroom`, `faq` and `materials`. Write it when the app works, and again when a change makes it wrong. `README.md`,
+"Put it into 365", step 1, has an example and the limits; `lib/guide.test.ts` checks them.
+
+- **Only what the app does today.** Try each thing before you write it. No praise, and no promise about results.
+- **Words that a teacher would type,** of Hong Kong and of Taiwan (工作紙, 學習單), where they fit into a sentence. No list of words.
+- **A word in `search` that matters to Google is in a text too:** `search` is on no page.
+- **Say how long it takes, for whom it is, and what has to be printed or prepared.**
+- **No question whose answer is the same for every app,** such as whether it is free.
+- **A worksheet is a file of this repository,** and the first one is the one that a teacher can use without the app.
 
 ## Rules that are easy to break
 
