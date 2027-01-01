@@ -1334,6 +1334,21 @@ describe('keepWork with the user\'s 365 account', () => {
       expect([at365.there, work.state(), work.button()]).toEqual([null, 'off', 'keep'])
     })
 
+    it('says that the last change is kept nowhere as soon as the app may keep no more there, and not only after the deletion', async () => {
+      const at365 = account(), { clear } = at365
+      await keeping(shelf(), 'at school', at365)
+      const { work, states, write } = await opened(shelf(), at365)
+      write('at home')
+      at365.isOff = true
+      let said: KeptState | undefined
+      at365.clear = async (over) => {
+        said = states.at(-1)
+        return clear(over)
+      }
+      await work.turnOff('forgetAccount')
+      expect([said, at365.there, work.state()]).toEqual(['failed', null, 'off'])
+    })
+
     it('pressed twice, it does nothing about what another device sends after the first', async () => {
       const at365 = account(), { clear } = at365
       await keeping(shelf(), 'start', at365)
