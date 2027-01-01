@@ -437,6 +437,20 @@ describe('keepWork with the user\'s 365 account', () => {
     expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal', 'account'])
   })
 
+  it('a user who stops while the work is on its way to the account is told that it has arrived there', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365)
+    let answer = () => {}
+    at365.busy = new Promise((done) => { answer = done })
+    write('a goal')
+    await work.turnOn()
+    await settled()
+    expect([work.state(), work.button()]).toEqual(['kept', 'forget'])
+    const stopped = work.turnOff()
+    answer()
+    await stopped
+    expect([browser.there, at365.there?.text, work.state(), work.button()]).toEqual([null, 'a goal', 'account', 'forgetAccount'])
+  })
+
   it('the account gets the last change before the copy on this device goes', async () => {
     const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365)
     write('the last words')

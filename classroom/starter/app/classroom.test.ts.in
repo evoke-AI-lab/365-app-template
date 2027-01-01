@@ -115,7 +115,16 @@ describe('classroom contract',()=>{
     expect(after.dirty()).toBe(true)
     expect(()=>after.open(before.text().replace('example','another'),after.revision(),false)).toThrow()
   })
-  it('keeps classroom work off server routes and shared browser storage',()=>{
+  it('work from the 365 account takes the place of what was begun here only when the user has chosen it',async()=>{
+    const there=await count(), here=await count()
+    there.set('A',1)
+    here.set('A',2)
+    expect(here.open(there.text(),0,false)).toBe(false)
+    expect(here.get('A')).toBe(2)
+    expect(here.open(there.text(),here.revision(),false)).toBe(true)
+    expect(here.get('A')).toBe(1)
+  })
+  it('keeps classroom work out of cookies, beacons and the browser storage that all apps share',()=>{
     const js=readFileSync('public/work/main.js','utf8')
     expect(js).not.toMatch(/\b(localStorage|sessionStorage|sendBeacon)\b|document\.cookie|navigator\.serviceWorker|x-365-identity/)
     expect(js).toContain('dd365:project')

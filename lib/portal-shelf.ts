@@ -1,0 +1,93 @@
+import { getSlug } from '@/lib/config'
+import type { Account } from '@/lib/kept-work'
+
+// The user's 365 account as a place for their work (lib/kept-work.ts): one item, which the portal keeps for this app and this user.
+// The portal knows the user by its own cookie, which the browser sends along, and it decides whether the app may keep anything.
+// Only this file calls it. Nothing here goes into a log, and an error says no more than the portal's own code for what went wrong.
+
+/** The name of the one item. The portal would take more of them, and this shelf has one piece of work. */
+const ITEM = 'work'
+
+/** In bytes. A browser lets a smaller writing go on after the page is closed, and refuses to begin a larger one that is to do so. */
+const KEEPALIVE_BELOW = 60_000
+
+/** For one call. The portal's largest item, 5 MB, takes 20 seconds on a school's line of 2 Mbit/s. */
+const CALL_LIMIT_MS = 60_000
+
+/** With the mark at the beginning, if there is one: what comes back has to be what was sent. */
+const UTF_8 = new TextDecoder('utf-8', { ignoreBOM: true })
+
+type List = { keeps: false } | { keeps: true; itemBytes: number; items: { key: string }[] }
+
+class Refused extends Error {
+  constructor(readonly code: string) {
+    super(`The 365 account refused: ${code}`)
+  }
+}
+const isRefusedAs = (code: string, e: unknown) => e instanceof Refused && e.code === code
+
+/** null for a copy on its own, which has no portal. `place`: this user's place in this app (lib/place.ts). */
+export function portalShelf(place: string): Account | null {
+  if (!process.env.NEXT_PUBLIC_BASE_PATH) return null
+  const list = `/api/store/v1/${getSlug()}`, work = `${list}/${ITEM}`
+  /** The sign-in has ended, or somebody else has signed in since. This page asks no more: only loading it again can help. */
+  let isOver = false
+  /** The portal does not want to be asked before this time. */
+  let notBefore = 0
+  /** More bytes than this it does not take, as far as this page knows. */
+  let most = Infinity
+
+  async function call(address: string, options: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}): Promise<Response> {
+    if (isOver || Date.now() < notBefore) throw new Refused('not asked')
+    const answer = await fetch(address, {
+      ...options,
+      headers: { ...options.headers, 'x-365-place': place },
+      signal: AbortSignal.timeout(CALL_LIMIT_MS),
+    })
+    if (answer.ok) return answer
+    const code: unknown = (await answer.json().catch(() => null))?.error?.code
+    isOver = answer.status === 401 || code === 'other_account'
+    notBefore = Date.now() + (Number(answer.headers.get('retry-after')) || 0) * 1000
+    throw new Refused(typeof code === 'string' ? code : `status ${answer.status}`)
+  }
+
+  return {
+    async look() {
+      const kept: List = await (await call(list)).json()
+      if (!kept.keeps) return 'off'
+      most = kept.itemBytes
+      if (!kept.items.some(({ key }) => key === ITEM)) return null
+      try {
+        const answer = await call(work)
+        const mark = answer.headers.get('x-365-version')
+        if (mark === null) throw new Refused('no version')
+        return { text: UTF_8.decode(await answer.arrayBuffer()), mark }
+      } catch (e) {
+        if (isRefusedAs('not_found', e)) return null // deleted since the list was made
+        throw e
+      }
+    },
+
+    async replace(over, { text, mark }) {
+      const body = new TextEncoder().encode(text)
+      if (body.length > most) throw new Refused('item_too_large')
+      try {
+        await call(work, {
+          method: 'PUT',
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'x-365-version': mark, 'x-365-over': over ?? 'none' },
+          body,
+          keepalive: body.length < KEEPALIVE_BELOW,
+        })
+        return true
+      } catch (e) {
+        if (isRefusedAs('changed', e)) return false
+        if (isRefusedAs('item_too_large', e)) most = body.length - 1
+        throw e
+      }
+    },
+
+    async clear() {
+      await call(work, { method: 'DELETE' })
+    },
+  }
+}
