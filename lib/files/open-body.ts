@@ -54,12 +54,12 @@ export class OpenBody {
   }
 
   take(token: XmlToken): void {
+    this.hiding.take(token) // all of them, because it counts the paragraphs
     if (token.kind !== 'text' && NOT_SHOWN.has(token.name)) {
       this.leftOut += token.kind === 'open' ? 1 : -1
       return
     }
     if (this.leftOut > 0) return
-    this.hiding.take(token)
     if (token.kind === 'open') this.open(token.name, token.attributes)
     else if (token.kind === 'close') this.close(token.name)
     else if (this.isText.at(-1) && !this.hiding.isHidden && !NUMBER_TO_COME.test(token.text)) this.flow.lines.add(oneSpace(token.text))

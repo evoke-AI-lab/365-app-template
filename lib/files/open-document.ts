@@ -42,7 +42,7 @@ function bodyOf(xml: string, allowed: Allowance, wordsOf?: (path: string) => str
 }
 
 function textSections(content: string, styles: string, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
-  const hiding = new OpenHidden()
+  const hiding = new OpenHidden([styles, content])
   // The styles with a name come first. The only paragraphs among them are those of the headers and footers.
   const beside = once(textOf(bodyOf(styles, allowed, undefined, hiding).contents))
   const body = bodyOf(content, allowed, wordsOf, hiding)
