@@ -57,6 +57,12 @@ describe('an RTF file', () => {
     expect(textOf('{\\b0\\*\\cs7 a star that does not stand first means nothing}')).toEqual([['', { text: 'a star that does not stand first means nothing' }]])
   })
 
+  it('comes to its end when a word says a minus and no number', () => {
+    expect(textOf('a\\bin-b')).toEqual([['', { text: 'a-b' }]])
+    expect(read(written('{\\rtf1\\bin-}'))).toEqual([{ name: '', contents: [{ text: '-' }] }])
+    expect(() => read(written('{\\rtf1\\bin-'))).toThrow(damaged)
+  })
+
   it('that is broken says so: without its last bracket, with a picture that is longer than the file, or with brackets without end', () => {
     for (const body of ['{\\rtf1 half', '{\\rtf1 a{\\pict\\bin99999999 }b}', `{\\rtf1${'{'.repeat(20_000)}${'}'.repeat(20_001)}`, 'no RTF']) expect(() => read(written(body)), body.slice(0, 30)).toThrow(damaged)
     expect(readBroken(fixture('note-textutil.rtf'), read)).toContain('damaged')

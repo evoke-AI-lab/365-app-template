@@ -118,7 +118,7 @@ export function readRtf(file: Uint8Array): Reading {
       while (isLetter(file[at])) at++
       const name = String.fromCharCode(...file.subarray(from, Math.min(at, from + 32)))
       const digits = at
-      if (file[at] === MINUS) at++
+      if (file[at] === MINUS && isDigit(file[at + 1])) at++ // without a digit it is a hyphen of the text
       while (isDigit(file[at])) at++
       const value = at > digits ? Number(String.fromCharCode(...file.subarray(digits, Math.min(at, digits + 12)))) : null
       if (file[at] === SPACE) at++
@@ -135,7 +135,7 @@ export function readRtf(file: Uint8Array): Reading {
       else if (symbol === code('~')) byte(SPACE)
       else if (symbol === code('_')) byte(MINUS)
     }
-    if (at > file.length) throw new FileProblem('damaged') // it ends before its last bracket
+    if (!(at <= file.length)) throw new FileProblem('damaged') // it ends before its last bracket, or `at` is no number at all
   } while (groups.length > 0)
 
   return {
