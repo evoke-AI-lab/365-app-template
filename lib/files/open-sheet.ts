@@ -129,6 +129,7 @@ class OpenSheet {
     const text = written(this.cell, format === 'unit' ? undefined : format)
     if (text) {
       if (row.column + times > MOST_COLUMNS) throw new FileProblem('damaged')
+      this.cells.take(times) // here, and not at the end of its row: in a broken file no row has one
       for (let n = 0; n < times; n++) row.cells[row.column + n] = text
       row.filled += times
     }
@@ -139,7 +140,7 @@ class OpenSheet {
   private endRow(): void {
     const { number, times, cells, filled } = this.row
     if (filled > 0) {
-      this.cells.take(Math.max(filled, LEAST_CELLS_OF_A_ROW) * times)
+      this.cells.take(Math.max(filled, LEAST_CELLS_OF_A_ROW) * times - filled) // those of the first time are counted
       for (let n = 0; n < times; n++) this.rows.push({ number: String(number + n), cells })
     }
     this.row = { number: number + times, times: 1, style: undefined, cells: [], column: 0, filled: 0 }
