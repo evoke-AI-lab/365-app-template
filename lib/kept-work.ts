@@ -490,7 +490,8 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     if (!isTwo) return
     let found: Version | Kept
     try {
-      found = which === 'account' ? await readThere() : await look()
+      const answer: Promise<Version | Kept> = which === 'account' ? readThere() : look()
+      found = await answer
     } catch {
       isReached = false
       return tell() // nothing has changed, and the choice can be made again
