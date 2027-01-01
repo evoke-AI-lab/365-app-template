@@ -1,6 +1,7 @@
 import type { Allowance } from './allowance'
 import type { IwaObject, Message } from './iwa'
 import { IworkTables, type Table } from './iwork-table'
+import type { Unread } from './section'
 
 /** The types of objects that say something: texts, and what lies on a page and has one, if only under it. */
 const TEXT = 2001, SHAPE = 2011, PLACE_FOR_TEXT = 7, PICTURE = 3005, FILM = 3007, GROUP = 3008, TABLE = 6000, IN_TEXT = 2003
@@ -18,13 +19,14 @@ export class IworkText {
   private readonly tables: IworkTables
   private depth = 0
 
-  /** `allowed` is what the whole file may say, and `written` says how a table is given. */
+  /** `allowed` is what the whole file may say, what is left out goes into `unread`, and `written` says how a table is given. */
   constructor(
     private readonly objects: Map<number, IwaObject>,
     private readonly allowed: Allowance,
+    unread: Set<Unread>,
     private readonly written: (table: Table, allowed: Allowance) => string,
   ) {
-    this.tables = new IworkTables(objects, (id) => this.of(id))
+    this.tables = new IworkTables(objects, unread, (id) => this.of(id))
   }
 
   /** The texts of a kind that are left. */

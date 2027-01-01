@@ -43,6 +43,21 @@ describe('readFiles', () => {
     expect(problems).toEqual([])
   })
 
+  it('tells the AI what was not read, of a new file only when it is there', async () => {
+    const sheet = (style: number, more: Record<string, string> = {}) => zipSync(Object.fromEntries(Object.entries({
+      'xl/workbook.xml': '<workbook><sheets><sheet name="S" r:id="a"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="a" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/styles.xml': '<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="44"/></cellXfs></styleSheet>',
+      'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row r="1"><c r="A1" s="${style}"><v>12.5</v></c></row></sheetData></worksheet>`, ...more,
+    }).map(([path, xml]) => [path, strToU8(xml)]))) as Uint8Array<ArrayBuffer>
+    const rels = { 'xl/worksheets/_rels/sheet1.xml.rels': '<Relationships><Relationship Id="b" Target="../comments1.xml"/></Relationships>' }
+    const { pieces } = await read([chosen('a.xlsx', sheet(0)), chosen('b.xlsx', sheet(1, rels))])
+    expect(pieces).toEqual([
+      { label: 'File 1, sheet "S"', text: '\tA\n1\t12.5' }, { label: 'File 2, sheet "S"', text: '\tA\n1\t12.5' },
+      { label: 'File 2: units that its cells show beside a number, such as a currency, were not read' }, { label: 'File 2: comments in it, if there are any, were not read' },
+    ])
+  })
+
   it('does not say that a file is empty when it may have pictures that are not read', async () => {
     expect((await read([chosen('scan.rtf', '{\\rtf1{\\pict 00}}')])).problems).toEqual([[1, 'unsupported']])
   })

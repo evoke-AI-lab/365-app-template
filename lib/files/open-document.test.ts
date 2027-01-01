@@ -64,6 +64,20 @@ describe('an OpenDocument presentation', () => {
     ])
   })
 
+  it('says that it has left out a unit when a cell of a sheet has one beside its number', () => {
+    const unread = (cell: string) => {
+      const styles = ['', '元'].map((unit, n) => `<number:number-style style:name="N${n}"><number:number/><number:text>${unit || ')'}</number:text></number:number-style>` +
+        `<style:style style:name="ce${n}" style:family="table-cell" style:data-style-name="N${n}"/>`).join('')
+      const sheet = `<table:table><table:table-row><table:table-cell office:value="12.5" ${cell}><text:p>x</text:p></table:table-cell></table:table-row></table:table>`
+      const content = `<office:document-content><office:automatic-styles>${styles}</office:automatic-styles><office:body><office:spreadsheet>${sheet}</office:spreadsheet></office:body></office:document-content>`
+      const { sections, unread: left } = readOpenDocument(zip({ 'content.xml': content }))
+      expect(linesOf(sections)).toEqual(['\tA', '1\t12.5'])
+      return [...(left ?? [])]
+    }
+    expect(unread('office:value-type="currency" office:currency="HKD"')).toEqual(['units'])
+    expect(['ce0', 'ce1'].map((name) => unread(`office:value-type="float" table:style-name="${name}"`))).toEqual([[], ['units']])
+  })
+
   it('has the remarks on a slide after it', () => {
     const remark = '<office:annotation><dc:creator>Me</dc:creator><text:p>Too long?</text:p></office:annotation>'
     expect(made('presentation', `<draw:page><draw:frame><draw:text-box><text:p>Title</text:p></draw:text-box></draw:frame>${remark}</draw:page>`)).toEqual([

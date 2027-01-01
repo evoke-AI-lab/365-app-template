@@ -4,7 +4,7 @@ import { once } from './lines'
 import { OpenBody } from './open-body'
 import { OpenHidden } from './open-hidden'
 import { openSheetSections } from './open-sheet'
-import { textOf, type Reading, type Section } from './section'
+import { textOf, type Reading, type Section, type Unread } from './section'
 import { FileProblem } from './types'
 import { tokensOf, type XmlToken } from './xml'
 import { unzipped } from './zip'
@@ -26,12 +26,13 @@ export function readOpenDocument(file: Uint8Array): Reading {
   }
   const kind = /<office:(text|presentation|spreadsheet)[\s>]/.exec(content)?.[1]
   if (!kind) throw new FileProblem('unsupported')
+  const unread = new Set<Unread>()
   const sections = {
     text: () => textSections(content, xml('styles.xml'), allowed, wordsOf),
     presentation: () => slideSections(tokensOf(content), allowed, wordsOf),
-    spreadsheet: () => openSheetSections(tokensOf(content), tokensOf(xml('styles.xml')), allowed, wordsOf),
+    spreadsheet: () => openSheetSections(tokensOf(content), tokensOf(xml('styles.xml')), allowed, unread, wordsOf),
   }[kind as 'text' | 'presentation' | 'spreadsheet']()
-  return { sections: sections.filter(({ contents }) => contents.length > 0), bytes: (path) => unzipped(file, (name) => name === path)[path] }
+  return { sections: sections.filter(({ contents }) => contents.length > 0), unread, bytes: (path) => unzipped(file, (name) => name === path)[path] }
 }
 
 function bodyOf(xml: string, allowed: Allowance, wordsOf?: (path: string) => string, hiding?: OpenHidden): OpenBody {

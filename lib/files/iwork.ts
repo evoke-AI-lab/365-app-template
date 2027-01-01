@@ -2,7 +2,7 @@ import { textAllowance, type Allowance } from './allowance'
 import { objectsOf, type IwaObject, type Message } from './iwa'
 import { IworkText } from './iwork-text'
 import { once } from './lines'
-import { textSections, type Reading, type Section } from './section'
+import { textSections, type Reading, type Section, type Unread } from './section'
 import { lineTable, tableText } from './table'
 import { FileProblem } from './types'
 import { unzipped } from './zip'
@@ -23,14 +23,15 @@ export function readIwork(file: Uint8Array): Reading {
   const objects = objectsOf(Object.values(index ? unzipped(parts[index], (path) => path.endsWith('.iwa')) : parts))
   const document = objects.get(DOCUMENT)
   const sectionsOf = document?.type === PAGES ? pagesSections : document?.message.references(1).length ? sheetSections : slideSections
-  const sections = sectionsOf(objects, textAllowance())
-  return sections.length > 0 ? { sections } : previewOf(file)
+  const unread = new Set<Unread>()
+  const sections = sectionsOf(objects, textAllowance(), unread)
+  return sections.length > 0 ? { sections, unread } : previewOf(file)
 }
 
 type Objects = Map<number, IwaObject>
 
-function pagesSections(objects: Objects, allowed: Allowance): Section[] {
-  const texts = new IworkText(objects, allowed, lineTable)
+function pagesSections(objects: Objects, allowed: Allowance, unread: Set<Unread>): Section[] {
+  const texts = new IworkText(objects, allowed, unread, lineTable)
   return textSections([
     ['', texts.of(objects.get(DOCUMENT)?.message.references(4)[0])],
     ['text boxes', texts.lying()],
@@ -40,10 +41,10 @@ function pagesSections(objects: Objects, allowed: Allowance): Section[] {
   ])
 }
 
-function sheetSections(objects: Objects, allowed: Allowance): Section[] {
-  const texts = new IworkText(objects, allowed, ({ name, rows }) => {
+function sheetSections(objects: Objects, allowed: Allowance, unread: Set<Unread>): Section[] {
+  const texts = new IworkText(objects, allowed, unread, ({ name, isPivot, rows }) => {
     const text = tableText(rows, allowed)
-    return text && `Table "${name}":\n${text}`
+    return text && `Table "${name}"${isPivot ? ' (a pivot table: its totals were not read)' : ''}:\n${text}`
   })
   const sheets = objects.get(DOCUMENT)?.message.references(1) ?? []
   const parts = sheets.map((id): [string, ...string[]] => {
@@ -53,8 +54,8 @@ function sheetSections(objects: Objects, allowed: Allowance): Section[] {
   return textSections([...parts, ['comments', texts.comments()]])
 }
 
-function slideSections(objects: Objects, allowed: Allowance): Section[] {
-  const texts = new IworkText(objects, allowed, lineTable)
+function slideSections(objects: Objects, allowed: Allowance, unread: Set<Unread>): Section[] {
+  const texts = new IworkText(objects, allowed, unread, lineTable)
   const slides = slidesOf(objects)
   const parts = slides.map((slide, n): [string, ...string[]] => {
     const words = [...slide.references(5), ...slide.references(7)].map((lying) => texts.of(lying)).filter(Boolean) // its title first

@@ -1,7 +1,7 @@
 import { lengthText, momentText, type Moment } from './moment'
 
-/** What a number in a cell of Excel stands for, which its format says and not the number. */
-export type Shown = Moment | 'percent' | null
+/** What a number in a cell of Excel stands for, which its format says and not the number. With a unit it is a number like any other, but something stands beside it. */
+export type Shown = Moment | 'percent' | 'unit' | null
 
 const DAY_MS = 86_400_000
 /** Excel takes no number format that is longer. */
@@ -14,15 +14,44 @@ const NO_SUCH_DAY = 60
 /** What a number format of the file's own shows. */
 export function shownBy(code: string): Shown {
   if (code.length > LONGEST_FORMAT) return null
-  // What is in quotes is only text, what comes after `\`, `_` or `*` is one letter or its room, and what is in brackets is a colour
-  // or a country, unless it counts hours: `[h]:mm`.
-  const plain = code.replace(/"[^"]*"|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase()
   // There can be one format for what is more than nothing, and others for what is less, and for nothing.
-  const part = plain.split(';').find((some) => /[a-z0#?%]/.test(some)) ?? ''
-  if (part.includes('%')) return 'percent'
-  const places = /s\]?\.(0+)/.exec(part)?.[1].length
-  const letters = part.replace(/general|am\/pm|a\/p|e[+-]/g, '').replace(/(s\]?)\.0+/, '$1')
-  if (/[#?]/.test(letters) || (letters.includes('0') && !/[ymdh]/.test(letters))) return null
+  for (const part of partsOf(code)) {
+    const plain = withoutTexts(part)
+    if (/[a-z0#?%]/.test(plain)) return momentOf(plain) ?? (plain.includes('%') ? 'percent' : hasUnit(part, plain) ? 'unit' : null)
+  }
+  return null
+}
+
+/** The parts of a format, which a semicolon keeps apart where it is no text. */
+function partsOf(code: string): string[] {
+  const parts = ['']
+  for (const [some] of code.matchAll(/"[^"]*"|[\\_*][^]|\[[^\]]*\]|[^]/g)) {
+    if (some === ';') parts.push('')
+    else parts[parts.length - 1] += some
+  }
+  return parts
+}
+
+/**
+ * What is in quotes is only text, what comes after `\`, `_` or `*` is one letter or its room, and what is in brackets is a colour or a
+ * country, unless it counts hours: `[h]:mm`.
+ */
+const withoutTexts = (part: string) => part.replace(/"[^"]*"|[\\_*][^]|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase()
+
+/** What makes a text beside a number its unit: a letter or the sign of a currency, and not a bracket or a space. */
+export const isUnit = (text: string) => /[\p{L}\p{Sc}]/u.test(text)
+
+/** Whether a word or a currency stands beside the number, as in `"HK$"0.00`, `[$€-407]0` or `0"元"`. */
+function hasUnit(part: string, plain: string): boolean {
+  const texts = [...part.matchAll(/"([^"]*)"|\\([^])|\[\$([^\]-]*)/g)].flatMap(([, ...found]) => found).join('')
+  return isUnit(texts) || /\p{Sc}/u.test(plain)
+}
+
+/** What a format shows of a date or a time. Null when it is one of a number. */
+function momentOf(format: string): Moment | null {
+  const places = /s\]?\.(0+)/.exec(format)?.[1].length
+  const letters = format.replace(/general|am\/pm|a\/p|e[+-]/g, '').replace(/(s\]?)\.0+/, '$1')
+  if (/[#?%]/.test(letters) || (letters.includes('0') && !/[ymdh]/.test(letters))) return null
   const time = /[hs]/.test(letters)
   if (/\[[hms]+\]/.test(letters)) return { length: letters.includes('s') ? 'h:mm:ss' : 'h:mm', places }
   const date = letters.replace(/h+[^a-z]*m+|m+[^a-z]*s/g, '') // beside an hour or a second, `m` is the minute
@@ -36,7 +65,7 @@ export function shownBy(code: string): Shown {
  * are a time; elsewhere some of them are a date. So the number decides: a whole one has no time, and one below 1 has no day.
  */
 export const KNOWN_FORMATS = new Map<number, Shown>(Object.entries({
-  '0%': [9, 10],
+  '0%': [9, 10], '"$"0': [5, 6, 7, 8, 42, 44],
   'yyyy/m/d': [14, 15, 27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58],
   'd-mmm': [16], 'mmm-yy': [17],
   'h:mm': [18, 19, 20, 21, 32, 33, 45],
@@ -47,8 +76,8 @@ export const KNOWN_FORMATS = new Map<number, Shown>(Object.entries({
 /** A number as Excel shows it, as nearly as it matters: a date is a number in the file, and so is a percentage. */
 export function shownNumber(number: number, shown: Shown, day0: number): string {
   if (shown === 'percent') return percent(number)
-  // 0.1 + 0.2 is 0.30000000000000004 in the file, and 0.3 in Excel
-  return (shown && (shown.length ? lengthText(number * DAY_MS, shown) : dayText(number, shown, day0))) || String(Number(number.toPrecision(15)))
+  const moment = shown === null || shown === 'unit' ? '' : shown.length ? lengthText(number * DAY_MS, shown) : dayText(number, shown, day0)
+  return moment || String(Number(number.toPrecision(15))) // 0.1 + 0.2 is 0.30000000000000004 in the file, and 0.3 in Excel
 }
 
 /** Empty when the number is no day of the calendar. */

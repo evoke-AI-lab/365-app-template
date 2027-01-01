@@ -93,6 +93,13 @@ describe('an old Excel file', () => {
     expect(textOf(book([], cells))).toEqual([['sheet "S1"', ['\tA', '1\t1'], ['Hand in', 'by Friday'], ['Comments on cells:', 'AB5: Me: a remark']]])
   })
 
+  it('says that it has left out a unit when a cell has one beside its number, and not for a format that no cell has', () => {
+    const format = record(0x041e, ...u16(164, 7), 0, ...narrow('"HK$"0 '))
+    const styles = [...record(0xe0, ...u16(0, 0)), ...record(0xe0, ...u16(0, 164))]
+    const unread = (style: number) => [...(readOldOffice(book([...format, ...styles], record(0x0203, ...u16(0, 0, style), ...f64(1)))).unread ?? [])]
+    expect([unread(0), unread(1)]).toEqual([[], ['units']])
+  })
+
   it('of Excel 5 has a long remark whole, which goes on in another record', () => {
     const note = (row: number, text: string) => record(0x1c, ...u16(row, 1, text.length), ...narrow(text))
     expect(textOf(book([], [...note(2, 'one '), ...note(0xffff, 'remark')], { version: 0x0500, name: [2, ...narrow('S1')] }))).toEqual([['sheet "S1"', ['Comments on cells:', 'B3: one remark']]])

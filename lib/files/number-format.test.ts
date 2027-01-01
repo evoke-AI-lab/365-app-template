@@ -27,6 +27,13 @@ describe('a number in a cell of Excel', () => {
     }
   })
 
+  it('has a unit when its format puts a word or a currency beside it, and not for a bracket, a space or a colour', () => {
+    for (const code of ['"HK$"#,##0.00', '[$HK$-C04]#,##0.00', '[$€-407] 0', '$0', 'US$#,##0', '0"元"', '0 "days"', '0\\k\\g', '_($* #,##0.00_)']) expect(shownBy(code), code).toBe('unit')
+    for (const code of ['#,##0', '[Red]0.0', '(0)', '0" "', '"("0")"', '0;"day"', '[$-404]0', '0.00E+00', 'General', '@', '# ?/?']) expect(shownBy(code), code).toBeNull()
+    expect([5, 6, 7, 8, 42, 44].map((id) => KNOWN_FORMATS.get(id))).toEqual(Array(6).fill('unit'))
+    expect([1, 2, 3, 4, 37, 41, 43, 48, 49].map((id) => KNOWN_FORMATS.get(id) ?? null)).toEqual(Array(9).fill(null))
+  })
+
   it('is as it stands when its format is longer than any, which would take a minute to understand', () => {
     expect(shownBy('['.repeat(65_000))).toBeNull()
     expect(shownBy(`"${'x'.repeat(250)}"yyyy`)).toBeNull()

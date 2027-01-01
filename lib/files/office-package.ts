@@ -14,6 +14,9 @@ export interface OfficePackage {
   named(path: string): Map<string, string>
 }
 
+/** Whether a part has the comments on a slide or a sheet. */
+export const isOfComments = (path: string) => /\/(threadedC|c)omments?\d*[/.]/.test(path)
+
 /** What looking for a part costs, also for one that is not there or has nothing in it. */
 const LOOK_BYTES = 100
 

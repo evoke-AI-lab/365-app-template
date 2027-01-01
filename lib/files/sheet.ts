@@ -1,6 +1,7 @@
 import type { Allowance } from './allowance'
 import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber, type Shown } from './number-format'
-import type { OfficePackage } from './office-package'
+import { isOfComments, type OfficePackage } from './office-package'
+import type { Unread } from './section'
 import { oneLine, tableText, type Row } from './table'
 import { tokensOf } from './xml'
 
@@ -9,8 +10,8 @@ export type Sheet = { name: string; text: string; drawings: string[] }
 
 export const WORKBOOK = 'xl/workbook.xml'
 
-/** The sheets of an Excel file in their order, each as a table. */
-export function sheetsOf(file: OfficePackage, allowed: Allowance): Sheet[] {
+/** The sheets of an Excel file in their order, each as a table. What is left out goes into `unread`. */
+export function sheetsOf(file: OfficePackage, allowed: Allowance, unread: Set<Unread>): Sheet[] {
   const named = file.named(WORKBOOK)
   const strings = sharedStrings(file.xml('xl/sharedStrings.xml'))
   const formats = formatsOf(file.xml('xl/styles.xml'))
@@ -21,15 +22,19 @@ export function sheetsOf(file: OfficePackage, allowed: Allowance): Sheet[] {
     if (token.name === 'workbookPr' && /^(1|true)$/.test(token.attributes.date1904 ?? '')) day0 = DAY_0_MAC
     const path = token.name === 'sheet' ? named.get(token.attributes['r:id'] ?? '') : undefined
     if (!path) continue
-    const { text, drawings } = tableOf(file.xml(path), { strings, formats, day0 }, allowed)
+    const { text, drawings } = tableOf(file.xml(path), { strings, formats, day0, unread }, allowed)
     const beside = file.named(path)
+    if ([...beside.values()].some(isOfComments)) unread.add('comments')
     sheets.push({ name: token.attributes.name ?? '', text, drawings: drawings.flatMap((id) => beside.get(id) ?? []) })
   }
   return sheets
 }
 
+/** What all sheets of a file share. */
+type Book = { strings: string[]; formats: Shown[]; day0: number; unread: Set<Unread> }
+
 /** The cells of a sheet, and the ids of its drawings. */
-function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: number }, allowed: Allowance): { text: string; drawings: string[] } {
+function tableOf(xml: string, how: Book, allowed: Allowance): { text: string; drawings: string[] } {
   const rows: Row[] = []
   const drawings: string[] = []
   let cell: { type: string; shown: Shown } = { type: '', shown: null }
@@ -58,11 +63,12 @@ function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: 
   return { text: tableText(rows, allowed), drawings }
 }
 
-function written(value: string, { type, shown }: { type: string; shown: Shown }, { strings, day0 }: { strings: string[]; day0: number }): string {
+function written(value: string, { type, shown }: { type: string; shown: Shown }, { strings, day0, unread }: Book): string {
   if (type === 's') return strings[Number(value)] ?? ''
   if (type === 'b') return value === '1' ? 'TRUE' : 'FALSE'
   const number = Number(value)
   if (type !== 'n' || value === '' || !Number.isFinite(number)) return oneLine(value)
+  if (shown === 'unit') unread.add('units')
   return shownNumber(number, shown, day0)
 }
 

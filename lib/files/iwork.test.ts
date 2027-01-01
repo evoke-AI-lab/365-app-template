@@ -127,6 +127,17 @@ describe('a Numbers spreadsheet', () => {
       .toEqual(['2026-12-31', 'December', '09:30:00', 'Thursday', 'Q4 2026', '2026-12', '2026', '2026-12-31 09:30:00', '2026-12-31', '31', '2026-12-31 09:30:00'])
   })
 
+  it('says of a pivot table that its totals are missing, and of a file that the units beside its numbers are', () => {
+    const MONEY = 10
+    const numbers = (kind: number, more: Fields = {}) => {
+      const [[id, type, info], ...others] = table(10, 'Sales', 1, [[newCell(kind, 0x2, f64(12.5))]], {})
+      const { sections, unread } = readIwork(iwork([[1, 1, { 1: [to(2)] }], [2, 2, { 1: 'S', 2: [to(10)] }], [id, type, { ...info, ...more }], ...others]))
+      return [(sections[0].contents[0] as { text: string }).text, ...(unread ?? [])]
+    }
+    expect(numbers(NUMBER)).toEqual(['Table "Sales":\n\tA\n1\t12.5'])
+    expect(numbers(MONEY, { 16: 1 })).toEqual(['Table "Sales" (a pivot table: its totals were not read):\n\tA\n1\t12.5', 'units'])
+  })
+
   it('reads the cells of before 2019, where a menu has the number of its choice', () => {
     const rows = [[
       oldCell(TEXT, 0x14, 0, little(1, 4), little(1, 4)), oldCell(NUMBER, 0x24, 0x48010, little(1, 4), f64(1), little(2, 4)), oldCell(NUMBER, 0x20, 0x48010, f64(2), little(2, 4)),

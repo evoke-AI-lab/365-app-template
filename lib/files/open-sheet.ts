@@ -3,7 +3,7 @@ import { lengthText, momentText, WHOLE, type Moment } from './moment'
 import { percent, shownNumber } from './number-format'
 import { NOT_TEXT, OpenBody, oneSpace, spaces } from './open-body'
 import { OpenFormats } from './open-format'
-import { textOf, type Section } from './section'
+import { textOf, type Section, type Unread } from './section'
 import { oneLine, remarksText, tableText, type Remark, type Row } from './table'
 import { FileProblem } from './types'
 import type { XmlToken } from './xml'
@@ -18,9 +18,11 @@ type Cell = { attributes: Record<string, string>; text: string }
 
 /**
  * The sheets of an OpenDocument spreadsheet in their order, each as a table, and after it what lies on the sheet. `styles` are those
- * that stand in a part of their own: the ones with a name.
+ * that stand in a part of their own: the ones with a name. What is left out goes into `unread`.
  */
-export function openSheetSections(tokens: Iterable<XmlToken>, styles: Iterable<XmlToken>, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
+export function openSheetSections(
+  tokens: Iterable<XmlToken>, styles: Iterable<XmlToken>, allowed: Allowance, unread: Set<Unread>, wordsOf: (path: string) => string,
+): Section[] {
   const formats = new OpenFormats()
   for (const token of styles) formats.take(token)
   const sections: Section[] = []
@@ -29,7 +31,7 @@ export function openSheetSections(tokens: Iterable<XmlToken>, styles: Iterable<X
   let tables = 0 // a cell may have a table of its own
   for (const token of tokens) {
     if (token.kind === 'open' && token.name === 'table' && tables++ === 0) {
-      sheet = new OpenSheet(token.attributes['table:name'] ?? '', formats, cells, allowed, wordsOf)
+      sheet = new OpenSheet(token.attributes['table:name'] ?? '', formats, cells, allowed, unread, wordsOf)
     } else if (token.kind === 'close' && token.name === 'table' && --tables === 0) {
       if (sheet && !sheet.isOfAnotherFile) sections.push(sheet.section)
       sheet = null
@@ -54,7 +56,7 @@ class OpenSheet {
 
   constructor(
     private readonly name: string, private readonly formats: OpenFormats, private readonly cells: Allowance, private readonly allowed: Allowance,
-    wordsOf: (path: string) => string,
+    private readonly unread: Set<Unread>, wordsOf: (path: string) => string,
   ) {
     this.drawn = new OpenBody(allowed, wordsOf)
   }
@@ -115,7 +117,11 @@ class OpenSheet {
     if (!this.cell) return
     const { row } = this
     const times = count(this.cell.attributes['table:number-columns-repeated'])
-    const text = written(this.cell, () => this.formats.of(this.cell?.attributes['table:style-name'] ?? row.style ?? this.columns.at(row.column)))
+    const { attributes } = this.cell
+    const format = this.formats.of(attributes['table:style-name'] ?? row.style ?? this.columns.at(row.column))
+    const type = attributes['office:value-type']
+    if (type === 'currency' || (type === 'float' && format === 'unit')) this.unread.add('units')
+    const text = written(this.cell, format === 'unit' ? undefined : format)
     if (text) {
       if (row.column + times > MOST_COLUMNS) throw new FileProblem('damaged')
       this.cells.take(times)
@@ -159,13 +165,13 @@ const isCell = (name: string) => name === 'table-cell' || name === 'covered-tabl
 const count = (repeated = '1') => Math.max(1, Number(repeated) || 1)
 
 /** What a cell says, in the manner of the Excel reader: its value where it has one, because its text may be rounded. */
-function written({ attributes, text }: Cell, format: () => Moment | undefined): string {
+function written({ attributes, text }: Cell, format: Moment | undefined): string {
   const type = attributes['office:value-type']
   const number = parseFloat(attributes['office:value'])
   if (type === 'percentage' && Number.isFinite(number)) return percent(number)
   if ((type === 'float' || type === 'currency') && Number.isFinite(number)) return shownNumber(number, null, 0)
   if (type === 'boolean') return attributes['office:boolean-value'] === 'true' ? 'TRUE' : 'FALSE'
-  const moment = type === 'date' ? dateText(attributes['office:date-value'] ?? '', format()) : type === 'time' ? timeText(attributes['office:time-value'] ?? '', format()) : ''
+  const moment = type === 'date' ? dateText(attributes['office:date-value'] ?? '', format) : type === 'time' ? timeText(attributes['office:time-value'] ?? '', format) : ''
   return moment || oneLine(text).trim() || oneLine(attributes['office:string-value'] ?? '')
 }
 

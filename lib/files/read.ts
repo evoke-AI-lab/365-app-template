@@ -1,5 +1,5 @@
 import { HEAD_BYTES, kindOf, type DocumentKind } from './kind'
-import type { Reading } from './section'
+import { UNREAD, type Reading } from './section'
 import { decodeText } from './text'
 import { FileProblem, type Chosen, type Piece, type Why } from './types'
 
@@ -67,7 +67,7 @@ async function readingOf(kind: DocumentKind, bytes: Uint8Array): Promise<Reading
 }
 
 async function* readDocument(kind: DocumentKind, file: File, label: string): AsyncGenerator<Piece> {
-  const { sections, bytes, pdf } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
+  const { sections, unread = [], bytes, pdf } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
   if (pdf) return yield* (await import('./pdf')).readPdf(new Blob([pdf]), label)
   // Where pictures are not read there may be some. As a PDF it can be read, and that is what the page then says.
   if (sections.length === 0) throw new FileProblem(bytes ? 'empty' : 'unsupported')
@@ -89,6 +89,5 @@ async function* readDocument(kind: DocumentKind, file: File, label: string): Asy
       }
     }
   }
-  // Otherwise the AI would say that there are none.
-  if (!bytes) yield { label: `${label}: pictures and charts in it, if there are any, were not read` }
+  for (const what of [...(bytes ? [] : ['pictures' as const]), ...unread]) yield { label: `${label}: ${UNREAD[what]} were not read` }
 }

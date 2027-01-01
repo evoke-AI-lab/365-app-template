@@ -2,11 +2,13 @@ import { cellAllowance } from './allowance'
 import type { Bytes } from './bytes'
 import type { IwaObject, Message } from './iwa'
 import { lengthText, momentText, WHOLE, type Moment } from './moment'
-import { percent, shownNumber } from './number-format'
+import { isUnit, percent, shownNumber } from './number-format'
+import type { Unread } from './section'
 import { oneLine, type Row } from './table'
 import { FileProblem } from './types'
 
-export type Table = { name: string; columns: number; rows: Row[] }
+/** A pivot table adds up the rows of another one. Its totals are not among its cells. */
+export type Table = { name: string; isPivot: boolean; columns: number; rows: Row[] }
 
 /** The types of the objects that a table is made of. */
 const MODEL = 6001, TILE = 6002, LIST = 6005, LIST_PART = 6011, OWN_FORMATS = 222
@@ -20,11 +22,11 @@ const DAY_0 = Date.UTC(2001, 0, 1)
 const NOWHERE = 0xffff
 const ROWS_IN_TILE = 256
 
-/** What a format says of the numbers that it shows: its kind, what it shows of a date, and the menu of which the number is a choice. */
-type Format = { kind: number; moment: Moment; menu: number }
+/** What a format says of the numbers that it shows: its kind, what it shows of a date, whether it has a unit, and the menu of which the number is a choice. */
+type Format = { kind: number; moment: Moment; hasUnit: boolean; menu: number }
 type Cell = { kind: number; number: number; text?: number; richText?: number; format?: number }
 
-/** The tables of a file. `textOf` gives a text that has more than one look, by the number of its object. */
+/** The tables of a file. `textOf` gives a text that has more than one look, by the number of its object. What is left out goes into `unread`. */
 export class IworkTables {
   private readonly owned = new Set<number>()
   private readonly cells = cellAllowance()
@@ -35,7 +37,7 @@ export class IworkTables {
   private readonly ownFormats = new Map<string, string>()
   private readonly menus = this.lists((entry) => this.named(entry, 4)?.messages(2).map(choiceOf) ?? [])
 
-  constructor(private readonly objects: Map<number, IwaObject>, private readonly textOf: (id: number) => string) {
+  constructor(private readonly objects: Map<number, IwaObject>, private readonly unread: Set<Unread>, private readonly textOf: (id: number) => string) {
     for (const { type, message } of objects.values()) {
       if (type !== OWN_FORMATS) continue
       const formats = message.messages(2)
@@ -65,7 +67,7 @@ export class IworkTables {
         rows.set(number, { number: String(number), cells })
       }
     }
-    return { name: model.text(8), columns, rows: [...rows].sort(([a], [b]) => a - b).map(([, row]) => row) }
+    return { name: model.text(8), isPivot: info.number(16) === 1, columns, rows: [...rows].sort(([a], [b]) => a - b).map(([, row]) => row) }
   }
 
   private get(id: number | undefined, type: number): Message | undefined {
@@ -100,7 +102,7 @@ export class IworkTables {
 
   private formatOf(format?: Message): Format {
     const letters = format?.text(14) || this.ownFormats.get(idOf(format?.message(41))) || ''
-    return { kind: format?.number(1) ?? 0, moment: shownByLetters(letters), menu: format?.number(39) ?? -1 }
+    return { kind: format?.number(1) ?? 0, moment: shownByLetters(letters), hasUnit: isUnit(letters), menu: format?.number(39) ?? -1 }
   }
 
   private named(entry: Message, field: number): Message | undefined {
@@ -116,6 +118,7 @@ export class IworkTables {
       const shown = formats.get(format)
       if (shown?.kind === MENU) return menus.get(shown.menu)?.[number] ?? ''
       if (kind === DATE) return momentText(DAY_0 + number * 1000, shown?.moment ?? WHOLE)
+      if (kind === MONEY || (kind === NUMBER && shown?.hasUnit)) this.unread.add('units')
       return value(kind, number, shown?.kind === PERCENTAGE)
     }
   }

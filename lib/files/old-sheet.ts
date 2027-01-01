@@ -2,7 +2,7 @@ import { textAllowance } from './allowance'
 import { Bytes } from './bytes'
 import { decoderOf } from './code-page'
 import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber, type Shown } from './number-format'
-import { textSections, type Section } from './section'
+import { textSections, type Section, type Unread } from './section'
 import { oneLine, remarksText, tableText, type Remark, type Row } from './table'
 import { FileProblem } from './types'
 
@@ -27,8 +27,11 @@ const ERRORS: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: 
 type Part = { kind: number; data: Bytes; more: Bytes[] }
 type Book = { isUnicode: boolean; decoder: TextDecoder; day0: number; strings: string[]; formats: Shown[]; sheets: { name: string; kind: number; at: number }[] }
 
-/** The sheets of an Excel 5–2003 file in their order, each as a table, as sheet.ts gives those of a new one. Throws `FileProblem`. */
-export function oldSheetSections(file: Bytes): Section[] {
+/**
+ * The sheets of an Excel 5–2003 file in their order, each as a table, as sheet.ts gives those of a new one. What is left out goes into
+ * `unread`. Throws `FileProblem`.
+ */
+export function oldSheetSections(file: Bytes, unread: Set<Unread>): Section[] {
   const book = bookOf(file)
   const allowed = textAllowance()
   // Each sheet ends before the next one begins, so that a broken file cannot have the same cells in all of them.
@@ -36,7 +39,7 @@ export function oldSheetSections(file: Bytes): Section[] {
   const ends = new Map(inPlace.map((sheet, n) => [sheet, inPlace[n + 1]?.at ?? file.length]))
   return textSections(book.sheets.filter(({ kind }) => kind === OF_CELLS)
     .map((sheet) => {
-      const { rows, boxes, remarks } = contentsOf(file, sheet.at, ends.get(sheet)!, book)
+      const { rows, boxes, remarks } = contentsOf(file, sheet.at, ends.get(sheet)!, book, unread)
       return [`sheet "${sheet.name}"`, tableText(rows, allowed), boxes.join('\n'), remarksText(remarks)]
     }))
 }
@@ -82,7 +85,7 @@ function bookOf(file: Bytes): Book {
 }
 
 /** The cells of a sheet, what the boxes and shapes say that lie on it, and the remarks beside its cells. */
-function contentsOf(file: Bytes, from: number, to: number, book: Book): { rows: Row[]; boxes: string[]; remarks: Remark[] } {
+function contentsOf(file: Bytes, from: number, to: number, book: Book, unread: Set<Unread>): { rows: Row[]; boxes: string[]; remarks: Remark[] } {
   const rows = new Map<number, Row>()
   let depth = 0 // a chart that lies on a sheet has a beginning and an end of its own, and numbers that are no cells
   let formula: Bytes | null = null
@@ -95,7 +98,11 @@ function contentsOf(file: Bytes, from: number, to: number, book: Book): { rows: 
     if (!rows.has(number)) rows.set(number, { number: String(number + 1), cells: [] })
     rows.get(number)!.cells[column] = text
   }
-  const shown = (number: number, style: number) => shownNumber(number, book.formats[style] ?? null, book.day0)
+  const shown = (number: number, style: number) => {
+    const format = book.formats[style] ?? null
+    if (format === 'unit') unread.add('units')
+    return shownNumber(number, format, book.day0)
+  }
 
   for (const { kind, data, more } of recordsOf(file, from, to)) {
     if (kind === BEGIN) depth++
