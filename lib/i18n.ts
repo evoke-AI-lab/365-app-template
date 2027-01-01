@@ -134,6 +134,10 @@ export function t(locale: Locale, key: Key, values: Record<string, string> = {})
  */
 export const keptWords: Record<KeptState | KeptButton | `${KeptButton}Ask` | 'chooseHere' | 'chooseAccount', Record<Locale, string>> = {
   off: { 'zh-HK': '作品只留在本頁。離開前請儲存作品檔。', en: 'Work stays on this page. Save a file before leaving.' },
+  unseen: {
+    'zh-HK': '你的 365 帳戶內有這個 App 的作品，但暫時未能載入，本頁會再嘗試。如已在本頁開始寫，請先儲存作品檔。',
+    en: 'Your 365 account has work from this app, but it could not be loaded yet. This page will try again. If you have already started writing here, save a file first.',
+  },
   left: {
     'zh-HK': '你的 365 帳戶內仍有這個 App 的作品。本頁之後的更改不再保留，離開前請儲存作品檔。',
     en: 'Your 365 account still has work from this app. Changes on this page are no longer kept. Save a file before leaving.',

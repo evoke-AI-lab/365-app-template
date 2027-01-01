@@ -348,8 +348,8 @@ describe('keepWork with the user\'s 365 account', () => {
     const { at365, school } = await wentOnAtHome(), { read } = at365
     let answer = () => {}
     at365.read = () => new Promise((done) => { answer = () => done(read()) })
-    const found = first === 'the account' ? holdUp(school) : () => {}, tab = await opened(school, at365)
-    found()
+    const second = holdUp(first === 'the account' ? school : at365), tab = await opened(school, at365)
+    second()
     await settled()
     expect([tab.text(), tab.work.state(), tab.states.at(-1)]).toEqual(['start', 'kept', 'kept'])
     answer()

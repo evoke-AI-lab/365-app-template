@@ -7,6 +7,8 @@
 
 /**
  * - `off`: nothing is kept, here or there, as far as this page knows.
+ * - `unseen`: the account says that it has work from this app, and has not given it yet: this page has nothing of it, or an older version.
+ *   It asks again by itself. Nothing is sent, and a user who wants to keep what they write meanwhile keeps it in this browser.
  * - `left`: the user has stopped, and as far as this page knows the account still has work from this app, this page's own or another
  *   device's. Nothing is sent before a new yes.
  * - `saving`: the last change is not written yet.
@@ -18,7 +20,7 @@
  * - `elsewhere`: another tab has changed or deleted what is kept. This page writes no more, so that neither loses its work unseen.
  * - `unreadable`: what is kept is not this app's work, or an older form of it. It stays as it is until the user deletes it.
  */
-export type KeptState = 'off' | 'left' | 'saving' | 'kept' | 'both' | 'account' | 'two' | 'failed' | 'elsewhere' | 'unreadable'
+export type KeptState = 'off' | 'unseen' | 'left' | 'saving' | 'kept' | 'both' | 'account' | 'two' | 'failed' | 'elsewhere' | 'unreadable'
 
 /** The last change will be there at the next visit, so nobody has to save a file before they leave. */
 export const isSafe = (state: KeptState) => state === 'kept' || state === 'both' || state === 'account'
@@ -74,7 +76,10 @@ export type KeptButton = 'keep' | 'keepBoth' | 'forget' | 'forgetHere' | 'forget
 
 /** So long after the last change it is written: not on every key, and soon enough for somebody who closes the lid. */
 const PAUSE_MS = 1000
-/** So long after a change the account gets it, with all that came since. A writing there costs money, and this browser has the work. */
+/**
+ * So long after a change the account gets it, with all that came since. A writing there costs money, and this browser has the work.
+ * And so long after no answer it is asked again, at the soonest.
+ */
 const ACCOUNT_PAUSE_MS = 30_000
 /** With nothing in this browser, `open` is over after this, whether the account has answered or not. An answer that comes later counts. */
 const ACCOUNT_WAIT_MS = 3000
@@ -122,8 +127,14 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   let there: { mark: string | null; at: number } | null = null
   /** The account answered when it was last asked. */
   let isReached = false
+  /** When it did not, or refused. null: it did, or was not asked yet. */
+  let missedAt: number | null = null
+  /** A writing was sent, and no answer came. So it may be there. */
+  let isUnanswered = false
   /** The account has something, as far as this page knows: this work, an older form of it, or other work. */
   let isThere = false
+  /** The account has work that this page has not shown, because its text did not come. */
+  let isUnseen = false
   /** The account has the work, and this browser no copy. */
   let isOnlyThere = false
   /** The account has other work, and the visitor has yet to choose. Or has chosen, and the account has not answered to that yet. */
@@ -134,6 +145,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
    */
   const earlier = new Set<string>()
   let sendTimer: ReturnType<typeof setTimeout> | undefined
+  let askTimer: ReturnType<typeof setTimeout> | undefined
 
   // Two lines, so that nothing here waits for an answer from there. What needs both stands in the account's line and asks for its turn in
   // the browser's, never the other way round.
@@ -145,9 +157,10 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   const isBehind = () => there !== null && (here?.at ?? NOT_THIS) < there.at
 
   function state(): KeptState {
-    if (stopped === 'off') return hasSaidStop && isThere ? 'left' : 'off'
+    if (stopped === 'off') return isUnseen ? 'unseen' : hasSaidStop && isThere ? 'left' : 'off'
     if (stopped) return stopped
     if (hasFailed) return 'failed'
+    if (isUnseen) return 'unseen'
     if (isTwo) return 'two'
     if (isWaiting()) return 'saving'
     if (isOnlyThere) return 'account'
@@ -174,11 +187,13 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     tell()
   }
 
-  /** Until a new yes. That goes on from what the account has now, unless the page has never shown it. */
+  /** Until a new yes. That goes on from what the account has now, unless the page has never shown it. Nor is it asked for any more. */
   function sendNoMore() {
     if (there?.mark && !isTwo && stopped !== 'unreadable') earlier.add(there.mark)
     there = null
     hasSaidStop = true
+    isUnseen = false
+    clearTimeout(askTimer)
   }
 
   /** This page keeps nothing any more. What the account has stays there, and the state goes on saying so. */
@@ -279,7 +294,16 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   /** The account has answered: it has something of this user, or nothing. */
   function heard(hasWork: boolean) {
     isReached = true
+    missedAt = null
+    isUnanswered = false
     isThere = hasWork
+    if (!hasWork) isUnseen = false
+  }
+
+  /** It has not, or it has refused. */
+  function missed() {
+    isReached = false
+    missedAt = Date.now()
   }
 
   /** What is there, by its mark. Fails as well when nothing is kept there for this app, and then it is not asked again. */
@@ -287,6 +311,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     const found = at365 ? await at365.look() : 'off'
     if (found === 'off') {
       at365 = null
+      isUnseen = false // and it will not come any more
       throw new Error('This app keeps nothing in the account')
     }
     heard(found.mark !== null)
@@ -298,6 +323,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     if (!at365) throw new Error('This app keeps nothing in the account')
     const found = await at365.read()
     heard(found !== null)
+    isUnseen = false
     return found ?? { mark: null }
   }
 
@@ -338,7 +364,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   async function bring() {
     clearTimeout(sendTimer)
     sendTimer = undefined
-    if (!at365 || stopped || isTwo || !there) return
+    if (!at365 || stopped || isTwo || isUnseen || !there) return
     const over = there.mark
     let work: (Kept & Writing) | null = null, which: Which
     try {
@@ -346,8 +372,11 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       if (!work) return
       which = await replaceThere(at365, over, work)
     } catch {
-      if (work) earlier.add(work.mark)
-      isReached = false
+      if (work) {
+        earlier.add(work.mark)
+        isUnanswered = true
+      }
+      missed()
       if (isOnlyThere) hasFailed = true
       return tell()
     }
@@ -371,6 +400,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   async function gone() {
     if (isOnlyThere) return forget()
     there = null
+    isTwo = false
     await inBrowser(note)
     tell()
   }
@@ -398,7 +428,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
         // Otherwise the user has written on meanwhile. The account does not have that yet, so the copy stays.
       })
     } catch {
-      isReached = false // or this browser did not answer: nothing was removed then either
+      missed() // or this browser did not answer: nothing was removed then either
     }
     if (isOnlyThere && isWaiting()) sendLater()
     tell()
@@ -409,7 +439,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     try {
       await account?.clear()
     } catch {
-      isReached = false
+      missed()
       return tell() // it is still there, and the state goes on saying so
     }
     heard(false)
@@ -447,25 +477,75 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
   function openThere({ text: its, mark }: Kept) {
     isOnlyThere = true
-    const seen = show(its)
+    const seen = show(its, there?.at === changes) // in the place of an older version, if the page shows one without a change
     there = { mark, at: seen === 'shown' ? changes : NOT_THIS }
     isTwo = seen === 'begun'
     stopped = seen === 'unreadable' ? seen : null
     tell()
   }
 
-  /** The account has answered to the opening of the page. That may take a while, and the user has not waited for it. */
+  /**
+   * Asks the account what it has, and goes on from that: when the page opens, and again when there was no answer. `opening`: what this
+   * browser has is being shown, and comes first.
+   */
+  async function ask(opening?: Promise<unknown>): Promise<void> {
+    const found = await look().catch(() => null)
+    if (!found) missed()
+    await opening
+    if (found) return isUnseen && found.mark !== null ? see() : meet(found)
+    if (isUnseen) askLater()
+    tell()
+  }
+
+  /** Once more after no answer, and no sooner than ACCOUNT_PAUSE_MS after it. */
+  function askLater() {
+    if (missedAt === null || !at365 || stopped === 'elsewhere') return
+    clearTimeout(askTimer)
+    askTimer = setTimeout(() => inAccount(askAgain), Math.max(0, missedAt + ACCOUNT_PAUSE_MS - Date.now()))
+  }
+  async function askAgain() {
+    if (missedAt === null) return // it has answered to something else meanwhile
+    if (Date.now() < missedAt + ACCOUNT_PAUSE_MS) return askLater() // or has not, once more
+    await ask()
+  }
+
+  /** The account has what this page has not shown, and is asked for it. Without an answer the state is `unseen`, until one comes. */
+  async function see(): Promise<void> {
+    isReached = false // until it has given its text: what the page shows is not what is there
+    tell()
+    const kept = await readThere().catch(() => null)
+    if (kept) return meet(kept) // the user may have gone on meanwhile
+    missed()
+    if (!hasSaidStop) {
+      isUnseen = true
+      isTwo = false
+      if (isOnlyThere) { // what the page shows is nowhere any more, as on a page that opens without a copy here
+        isOnlyThere = hasFailed = false
+        stopped = 'off'
+      }
+      askLater()
+    }
+    tell()
+  }
+
+  /** The user has stopped while a writing was on its way, or after one that was never answered. So the page looks once whether it is there. */
+  async function findOut() {
+    if (!hasSaidStop || !isUnanswered) return
+    await look().catch(missed)
+    tell()
+  }
+
+  /** The account has answered to `ask`. That may take a while, and the user has not waited for it. */
   async function meet(found: Version | Kept): Promise<void> {
     if (hasSaidStop || stopped === 'elsewhere') return tell()
-    if (there && isEarlier(found.mark)) there = another(found.mark)
-    const which = whichWork(stopped === 'off' ? null : { mark: here?.mark ?? '', sent: there?.mark }, found.mark)
+    if (there && there.mark !== found.mark && isEarlier(found.mark)) there = another(found.mark)
+    // Without a copy here, what the page shows stands for it as long as nothing was changed.
+    const own = isOnlyThere && !isWaiting() ? there : here
+    const isNothing = stopped === 'off' || (isOnlyThere && stopped === 'unreadable')
+    const which = whichWork(isNothing ? null : { mark: own?.mark ?? '', sent: there?.mark }, found.mark)
     // Nothing was written here since, so a page without a change still shows nothing of the user's, or what was kept.
     if (which === 'account' || (which === 'take' && (stopped !== null || !isWaiting()))) {
-      if (!('text' in found)) {
-        isReached = false // until it has given its text: what the page shows is not what is there
-        const kept = await readThere().catch(() => null)
-        return kept ? meet(kept) : tell() // the user may have gone on meanwhile
-      }
+      if (!('text' in found)) return see()
       if (which === 'account') return openThere(found)
       // When this version of the app cannot read it, the page stays as it is, and the visitor sees that there is something else.
       isTwo = true
@@ -477,11 +557,12 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       await bring()
       return tell()
     }
-    if (which === 'same') {
+    if (which === 'same' && !isOnlyThere) {
       there = here
       await inBrowser(note)
     }
     isTwo = which === 'two' || which === 'take'
+    if (isOnlyThere) hasFailed = false // the account has answered, and there is something to choose
     tell()
   }
 
@@ -493,7 +574,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       const answer: Promise<Version | Kept> = which === 'account' ? readThere() : look()
       found = await answer
     } catch {
-      isReached = false
+      missed()
       return tell() // nothing has changed, and the choice can be made again
     }
     if (stopped || hasSaidStop) return tell() // the user has stopped meanwhile, and wants nothing here
@@ -502,7 +583,6 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
         if (show(found.text, true) === 'shown') await goOnWith(found)
         return tell()
       }
-      isTwo = false
       return gone()
     }
     const over = another(found.mark)
@@ -516,8 +596,12 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     await bring()
   }
 
-  // A phone may close a page that is hidden without another word. (A server and most tests have no document.)
-  globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) void writeNow().then(send) })
+  // A phone may close a page that is hidden without another word. Who comes back may have signed in again, or has a connection again.
+  // (A server and most tests have no document.)
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (document.hidden) void writeNow().then(send)
+    else askLater()
+  })
 
   return {
     state,
@@ -539,11 +623,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
         if (kept) openHere(kept)
         return kept !== null
       })
-      const meeting = at365 && inAccount(async () => {
-        const found = await look().catch(() => null)
-        await opening
-        if (found) await meet(found)
-      })
+      const meeting = at365 && inAccount(() => ask(opening))
       if (await opening || !meeting) return
       let limit: ReturnType<typeof setTimeout> | undefined
       await Promise.race([meeting, new Promise<void>((done) => { limit = setTimeout(done, ACCOUNT_WAIT_MS) })])
@@ -576,7 +656,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       if (asked === 'keep' || asked === 'keepBoth') return
       clearTimeout(timer)
       // What is this browser's alone goes at once, also while something is on its way to the account.
-      if (asked === 'forget') return inBrowser(removeHere)
+      if (asked === 'forget') return inBrowser(removeHere).then(() => void inAccount(findOut))
       return inAccount(async () => {
         // Pressed twice, and the first time has done it: then the button is another by now.
         if (asked === 'forgetAccount') return button() === asked ? removeThere() : undefined
