@@ -28,7 +28,7 @@ export function readOpenDocument(file: Uint8Array): Reading {
   const sections = {
     text: () => textSections(content, xml('styles.xml'), allowed, wordsOf),
     presentation: () => slideSections(tokensOf(content), allowed, wordsOf),
-    spreadsheet: () => openSheetSections(tokensOf(content), allowed, wordsOf),
+    spreadsheet: () => openSheetSections(tokensOf(content), tokensOf(xml('styles.xml')), allowed, wordsOf),
   }[kind as 'text' | 'presentation' | 'spreadsheet']()
   return { sections: sections.filter(({ contents }) => contents.length > 0), bytes: (path) => unzipped(file, (name) => name === path)[path] }
 }

@@ -1,24 +1,27 @@
 import { cellAllowance } from './allowance'
 import type { Bytes } from './bytes'
 import type { IwaObject, Message } from './iwa'
-import { oneLine, percent, shownNumber, type Row } from './table'
+import { lengthText, momentText, WHOLE, type Moment } from './moment'
+import { percent, shownNumber } from './number-format'
+import { oneLine, type Row } from './table'
 import { FileProblem } from './types'
 
 export type Table = { name: string; columns: number; rows: Row[] }
 
 /** The types of the objects that a table is made of. */
-const MODEL = 6001, TILE = 6002, LIST = 6005, LIST_PART = 6011
+const MODEL = 6001, TILE = 6002, LIST = 6005, LIST_PART = 6011, OWN_FORMATS = 222
 /** What a cell has, by a number in it. A star, a slider or a menu is a number or a text too. */
 const NUMBER = 2, TEXT = 3, DATE = 5, TRUTH = 6, DURATION = 7, ERROR = 8, RICH_TEXT = 9, MONEY = 10
 /** Two kinds of number formats: a percentage, and a menu of before 2019, where the number says which of its choices it is. */
 const PERCENTAGE = 258, MENU = 266
-const DAY_0 = Date.UTC(2001, 0, 1), DAY_S = 86_400
+/** The moment from which a date counts its seconds. */
+const DAY_0 = Date.UTC(2001, 0, 1)
 /** The offset of a cell that is not there. */
 const NOWHERE = 0xffff
 const ROWS_IN_TILE = 256
 
-/** What a format says of the numbers that it shows: its kind, the letters of a date, and the menu of which the number is a choice. */
-type Format = { kind: number; letters: string; menu: number }
+/** What a format says of the numbers that it shows: its kind, what it shows of a date, and the menu of which the number is a choice. */
+type Format = { kind: number; moment: Moment; menu: number }
 type Cell = { kind: number; number: number; text?: number; richText?: number; format?: number }
 
 /** The tables of a file. `textOf` gives a text that has more than one look, by the number of its object. */
@@ -28,10 +31,17 @@ export class IworkTables {
   // What the cells of a table name by a number. It is read once, and each cell that names a text has the same one.
   private readonly strings = this.lists((entry) => oneLine(entry.text(3)))
   private readonly richTexts = this.lists((entry) => oneLine(this.textOf(this.named(entry, 9)?.references(1)[0] ?? -1)))
-  private readonly formats = this.lists((entry) => formatOf(entry.message(6)))
+  private readonly formats = this.lists((entry) => this.formatOf(entry.message(6)))
+  private readonly ownFormats = new Map<string, string>()
   private readonly menus = this.lists((entry) => this.named(entry, 4)?.messages(2).map(choiceOf) ?? [])
 
-  constructor(private readonly objects: Map<number, IwaObject>, private readonly textOf: (id: number) => string) {}
+  constructor(private readonly objects: Map<number, IwaObject>, private readonly textOf: (id: number) => string) {
+    for (const { type, message } of objects.values()) {
+      if (type !== OWN_FORMATS) continue
+      const formats = message.messages(2)
+      for (const [n, id] of message.messages(1).entries()) this.ownFormats.set(idOf(id), formats[n]?.message(3)?.text(18) ?? '')
+    }
+  }
 
   /** The table that `info` places on a page, a slide or a sheet. */
   of(info: Message): Table | undefined {
@@ -88,6 +98,11 @@ export class IworkTables {
     return parts.flatMap((part) => part.messages(3))
   }
 
+  private formatOf(format?: Message): Format {
+    const letters = format?.text(14) || this.ownFormats.get(idOf(format?.message(41))) || ''
+    return { kind: format?.number(1) ?? 0, moment: shownByLetters(letters), menu: format?.number(39) ?? -1 }
+  }
+
   private named(entry: Message, field: number): Message | undefined {
     return this.objects.get(entry.references(field)[0] ?? -1)?.message
   }
@@ -100,13 +115,23 @@ export class IworkTables {
       if (kind === RICH_TEXT) return richTexts.get(richText) ?? ''
       const shown = formats.get(format)
       if (shown?.kind === MENU) return menus.get(shown.menu)?.[number] ?? ''
-      if (kind === DATE) return date(number, shown?.letters ?? '')
+      if (kind === DATE) return momentText(DAY_0 + number * 1000, shown?.moment ?? WHOLE)
       return value(kind, number, shown?.kind === PERCENTAGE)
     }
   }
 }
 
-const formatOf = (format?: Message): Format => ({ kind: format?.number(1) ?? 0, letters: format?.text(14) ?? '', menu: format?.number(39) ?? -1 })
+/** The number by which a cell finds a format that somebody made for this file. */
+const idOf = (id?: Message) => `${id?.number(1)}/${id?.number(2)}`
+
+/** What the letters of a date show, such as `MMMM d, y`. They are those of Unicode: http://www.unicode.org/reports/tr35/tr35-dates.html */
+function shownByLetters(format: string): Moment {
+  const letters = format.replace(/'[^']*'/g, '')
+  const has = (some: RegExp) => some.test(letters)
+  // A week or a day of the year says which day it is, so the whole date says the same.
+  if (!letters || has(/[DwWgF]/)) return { ...WHOLE, time: !letters || has(/[hHkK]/) }
+  return { year: has(/[yYuUr]/), quarter: has(/[Qq]/), month: has(/[ML]/), weekday: has(/[Eec]/), day: has(/d/), time: has(/[hHkK]/) }
+}
 
 /** The cells of a row by their columns. A file of before 2019 has them only in the old way, a later one has both. */
 function* cellsOf(row: Message): Generator<[column: number, cell: Cell]> {
@@ -170,33 +195,9 @@ function value(kind: number, number: number, isPercentage: boolean): string {
   if (kind === ERROR) return '#ERROR!'
   if (!Number.isFinite(number)) return ''
   if (kind === TRUTH) return number > 0 ? 'TRUE' : 'FALSE'
-  if (kind === DURATION) return duration(number)
+  if (kind === DURATION) return lengthText(number * 1000, { places: 3 })
   if (kind !== NUMBER && kind !== MONEY) return ''
   return isPercentage ? percent(number) : shownNumber(number, null, DAY_0)
-}
-
-/**
- * A date by its format, such as `MMMM d, y`. Where that shows no day and no year, the file has some that nobody chose: a group of a
- * pivot table is "January" of every year, and a time has the day on which it was typed.
- */
-function date(seconds: number, format: string): string {
-  const day = new Date(DAY_0 + Math.round(seconds) * 1000)
-  if (Number.isNaN(day.getTime())) return ''
-  const letters = format.replace(/'[^']*'/g, '')
-  const has = (some: RegExp) => some.test(letters)
-  const name = (what: 'weekday' | 'month') => day.toLocaleString('en', { [what]: 'long', timeZone: 'UTC' })
-  const parts: (string | false)[] = has(/[yYuUrdDgwW]/) ? [] : [
-    has(/[Eec]/) && name('weekday'), has(/[ML]/) && name('month'), has(/[Qq]/) && `Q${Math.floor(day.getUTCMonth() / 3) + 1}`, has(/[hHkK]/) && day.toISOString().slice(11, 19),
-  ]
-  return parts.filter(Boolean).join(' ') || shownNumber(seconds / DAY_S, 'date', DAY_0)
-}
-
-/** `01:30:00`, and the parts of a second when there are any. */
-function duration(seconds: number): string {
-  const thousandths = Math.round(Math.abs(seconds) * 1000)
-  const parts = [thousandths / 3_600_000, (thousandths / 60_000) % 60, (thousandths / 1000) % 60].map((part) => String(Math.floor(part)).padStart(2, '0'))
-  const rest = thousandths % 1000
-  return `${seconds < 0 ? '-' : ''}${parts.join(':')}${rest ? `.${String(rest).padStart(3, '0').replace(/0+$/, '')}` : ''}`
 }
 
 /** A choice of a menu is a text or a number. */

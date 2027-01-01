@@ -1,6 +1,7 @@
 import type { Allowance } from './allowance'
+import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber, type Shown } from './number-format'
 import type { OfficePackage } from './office-package'
-import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, oneLine, shownBy, shownNumber, tableText, type Row, type Shown } from './table'
+import { oneLine, tableText, type Row } from './table'
 import { tokensOf } from './xml'
 
 /** `drawings` are the parts with its pictures, charts and boxes of text. */
@@ -88,7 +89,7 @@ function formatsOf(xml: string): Shown[] {
     if (token.kind !== 'open') continue
     const id = Number(token.attributes.numFmtId)
     if (token.name === 'numFmt') own.set(id, shownBy(token.attributes.formatCode ?? ''))
-    if (token.name === 'xf' && isCellStyle) styles.push(own.get(id) ?? KNOWN_FORMATS[id] ?? null)
+    if (token.name === 'xf' && isCellStyle) styles.push(own.get(id) ?? KNOWN_FORMATS.get(id) ?? null)
   }
   return styles
 }

@@ -66,7 +66,7 @@ describe('an old Excel file', () => {
       ...record(0x0203, ...u16(1, 0, 2), ...f64(31)), ...record(0x0203, ...u16(1, 1, 3), ...f64(0.125)),
       ...record(0x0006, ...u16(1, 2, 0), 1, 0, 1, 0, 0, 0, 0xff, 0xff, ...Array(8).fill(0)), ...record(0x0205, ...u16(1, 3, 0), 0x2a, 1),
     ]
-    expect(textOf(book(all, cells))).toEqual([['sheet "S1"', ['\tA\tB\tC\tD', '1\t-7\t123.45\t1\t1905-01-01', '2\t1904-02-01\t12.5%\tTRUE\t#N/A']]])
+    expect(textOf(book(all, cells))).toEqual([['sheet "S1"', ['\tA\tB\tC\tD', '1\t-7\t123.45\t1\t1905-01-01', '2\tFebruary\t12.5%\tTRUE\t#N/A']]])
   })
 
   it('has what the boxes on a sheet say, after its cells, and leaves out the remarks beside them, as in a new file', () => {

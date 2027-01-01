@@ -108,12 +108,30 @@ describe('an OpenDocument spreadsheet', () => {
     expect(() => sheet(long, 50)).toThrow(why('tooLong'))
   })
 
+  it('has a date and a time as far as the style of the cell shows them, which its row, its column or another style can say', () => {
+    const style = (name: string, more: string) => `<style:style style:name="${name}" style:family="table-cell" ${more}/>`
+    const format = (name: string, inside: string, more = '') => `<number:date-style style:name="${name}"${more}>${inside}</number:date-style>`
+    const length = '<number:time-style style:name="N3" number:truncate-on-overflow="false"><number:hours/><number:text>:</number:text><number:minutes/></number:time-style>'
+    const styles = `<office:styles>${format('N1', '<number:year/>')}${style('Year', 'style:data-style-name="N1"')}</office:styles>`
+    const own = format('N2', '<number:month number:textual="true"/>') + length + style('month', 'style:data-style-name="N2"') + style('year', 'style:parent-style-name="Year"') +
+      style('hours', 'style:data-style-name="N3"') + style('circle', 'style:parent-style-name="circle"')
+    const date = (more = '') => `<table:table-cell ${more} office:value-type="date" office:date-value="2026-12-31T09:30:00"><text:p>x</text:p></table:table-cell>`
+    const time = (more = '') => `<table:table-cell ${more} office:value-type="time" office:time-value="PT36H30M00S"><text:p>x</text:p></table:table-cell>`
+    const byName = (name: string) => `table:style-name="${name}"`, byDefault = (name: string) => `table:default-cell-style-name="${name}"`
+    const content = `<office:document-content><office:automatic-styles>${own}</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S">` +
+      `<table:table-column table:number-columns-repeated="2"/><table:table-column ${byDefault('month')}/><table:table-column ${byDefault('hours')}/>` +
+      `<table:table-row>${date(byName('month'))}${date(byName('year'))}${date()}${time()}</table:table-row>` +
+      `<table:table-row ${byDefault('year')}>${date()}${date(byName('circle'))}${date(byName('hours'))}${time()}</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`
+    expect(linesOf(readOpenDocument(zip({ 'content.xml': content, 'styles.xml': `<office:document-styles>${styles}</office:document-styles>` })).sections))
+      .toEqual(['\tA\tB\tC\tD', '1\tDecember\t2026\tDecember\t36:30', '2\t2026\t2026-12-31 09:30:00\t09:30:00\t12:30:00'])
+  })
+
   it('shows a remark, a hidden copy of another file and the text of a shape for what they are', () => {
     const cells = '<table:table-cell office:value-type="time" office:time-value="PT27H05M00.5S"><office:annotation><text:p>remark</text:p></office:annotation><text:p>27:05</text:p></table:table-cell>' +
       '<table:table-cell office:value-type="date" office:date-value="2026-12-30T12:00:00"><text:p>noon</text:p><draw:frame><draw:text-box><text:p>box</text:p></draw:text-box></draw:frame></table:table-cell>'
     const other = '<table:table table:name="file:///x.ods"><table:table-source/><table:table-row><table:table-cell><text:p>other</text:p></table:table-cell></table:table-row></table:table>'
     expect(made('spreadsheet', `<table:table table:name="S"><table:table-row>${cells}</table:table-row></table:table>${other}`)).toEqual([
-      { name: 'sheet "S"', contents: [{ text: '\tA\tB\n1\t27:05:00\t2026-12-30 12:00:00' }, { text: 'box' }] },
+      { name: 'sheet "S"', contents: [{ text: '\tA\tB\n1\t27:05:00.5\t2026-12-30 12:00:00' }, { text: 'box' }] },
     ])
   })
 })

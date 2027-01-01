@@ -88,11 +88,11 @@ describe('an Excel file', () => {
   }, 20_000) // half a second by itself, and several where CI runs all tests twice at once
 
   it('writes a date, a time and a percentage as Excel shows them', () => {
-    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d"/><numFmt numFmtId="165" formatCode="[Red]0.0;&quot;day&quot;"/></numFmts>' +
-      '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="20"/><xf numFmtId="9"/><xf numFmtId="165"/></cellXfs></styleSheet>'
-    const cells = [[0, 46_386], [1, 46_386], [2, 46_386.5], [3, 0.375], [4, 0.07], [5, 1.5]].map(([s, v], n) => `<c r="${'ABCDEF'[n]}1" s="${s}"><v>${v}</v></c>`).join('')
+    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d"/><numFmt numFmtId="165" formatCode="[Red]0.0;&quot;day&quot;"/><numFmt numFmtId="166" formatCode="[h]:mm"/></numFmts>' +
+      '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="20"/><xf numFmtId="9"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="31"/></cellXfs></styleSheet>'
+    const cells = [[0, 46_386], [1, 46_386], [2, 46_386.5], [3, 0.375], [4, 0.07], [5, 1.5], [6, 1.5], [7, 46_387]].map(([s, v], n) => `<c r="${'ABCDEFGH'[n]}1" s="${s}"><v>${v}</v></c>`).join('')
     const text = (sections: ReturnType<typeof book>) => (sections[0].contents[0] as { text: string }).text.split('\n')[1]
-    expect(text(book(`<row r="1">${cells}</row>`, { 'xl/styles.xml': styles }))).toBe('1\t46386\t2026-12-30\t2026-12-30 12:00:00\t09:00:00\t7%\t1.5')
+    expect(text(book(`<row r="1">${cells}</row>`, { 'xl/styles.xml': styles }))).toBe('1\t46386\t2026-12-30\t2026-12-30\t09:00:00\t7%\t1.5\t36:00\t2026-12-31')
     expect(text(book('<row r="1"><c r="A1" s="1"><v>0</v></c></row>', { 'xl/styles.xml': styles }, '<workbookPr date1904="1"/>'))).toBe('1\t1904-01-01')
   })
 

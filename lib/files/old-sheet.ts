@@ -1,8 +1,9 @@
 import { textAllowance } from './allowance'
 import { Bytes } from './bytes'
 import { decoderOf } from './code-page'
+import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber, type Shown } from './number-format'
 import { textSections, type Section } from './section'
-import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, oneLine, shownBy, shownNumber, tableText, type Row, type Shown } from './table'
+import { oneLine, tableText, type Row } from './table'
 import { FileProblem } from './types'
 
 /** The kinds of records that matter here, by their numbers in the file. */
@@ -70,7 +71,7 @@ function bookOf(file: Bytes): Book {
     else if (kind === STYLE) styles.push(data.u16(2))
     else if (kind === STRINGS) book.strings = sharedStrings([data, ...more])
   }
-  book.formats = styles.map((id) => own.get(id) ?? KNOWN_FORMATS[id] ?? null)
+  book.formats = styles.map((id) => own.get(id) ?? KNOWN_FORMATS.get(id) ?? null)
   return book
 }
 

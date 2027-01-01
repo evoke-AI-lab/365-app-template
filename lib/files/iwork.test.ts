@@ -117,11 +117,14 @@ describe('a Numbers spreadsheet', () => {
       ] }])
   })
 
-  it('has of a date only what its format shows when that is no day and no year, because nobody chose those', () => {
-    const formats = ['M/d/yy', 'LLLL', 'h:mm a', "EEEE 'day'", 'QQQ'].map((format) => ({ 1: 261, 14: format }))
+  it('has of a date what its format shows, also when it is a format that somebody made for this file', () => {
+    const letters = ['M/d/yy', 'LLLL', 'h:mm a', "EEEE 'day'", 'QQQ y', 'MMMM y', 'yyyy', 'M/d/yy h:mm', 'w']
+    const formats: Fields[] = [...letters.map((format) => ({ 1: 261, 14: format })), { 1: 272, 41: { 1: 7, 2: 9 } }, { 1: 272, 41: { 1: 8, 2: 9 } }]
+    const own: Objects[number] = [90, 222, { 1: [{ 1: 5, 2: 9 }, { 1: 7, 2: 9 }], 2: ['y', 'd'].map((format) => ({ 1: 'Own', 2: 272, 3: { 1: 272, 18: format } })) }]
     const cells = formats.map((_, n) => newCell(DATE, 0xa004, f64(86_400 * 9495 + 34_200), little(9, 4), little(n + 1, 4)))
-    expect(spreadsheet(['S', table(10, 'T', 5, [cells], { formats })])[0].contents)
-      .toEqual([{ text: 'Table "T":\n\tA\tB\tC\tD\tE\n1\t2026-12-31 09:30:00\tDecember\t09:30:00\tThursday\tQ4' }])
+    const [{ contents }] = spreadsheet(['S', [...table(10, 'T', cells.length, [cells], { formats }), own]])
+    expect((contents[0] as { text: string }).text.split('\n')[2].split('\t').slice(1))
+      .toEqual(['2026-12-31', 'December', '09:30:00', 'Thursday', 'Q4 2026', '2026-12', '2026', '2026-12-31 09:30:00', '2026-12-31', '31', '2026-12-31 09:30:00'])
   })
 
   it('reads the cells of before 2019, where a menu has the number of its choice', () => {

@@ -1,27 +1,40 @@
 import { cellAllowance, type Allowance } from './allowance'
+import { lengthText, momentText, WHOLE, type Moment } from './moment'
+import { percent, shownNumber } from './number-format'
 import { NOT_TEXT, OpenBody, oneSpace, spaces } from './open-body'
+import { OpenFormats } from './open-format'
 import type { Section } from './section'
-import { oneLine, percent, shownNumber, tableText, type Row } from './table'
+import { oneLine, tableText, type Row } from './table'
 import { FileProblem } from './types'
 import type { XmlToken } from './xml'
 
 /** As many columns as Excel and LibreOffice have. What stands further on is an error in the file. */
 const MOST_COLUMNS = 16_384
 
+/** What a row and a column say of the style of their cells. */
+const DEFAULT_STYLE = 'table:default-cell-style-name'
+
 type Cell = { attributes: Record<string, string>; text: string }
 
-/** The sheets of an OpenDocument spreadsheet in their order, each as a table, and after it what lies on the sheet. */
-export function openSheetSections(tokens: Iterable<XmlToken>, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
+/**
+ * The sheets of an OpenDocument spreadsheet in their order, each as a table, and after it what lies on the sheet. `styles` are those
+ * that stand in a part of their own: the ones with a name.
+ */
+export function openSheetSections(tokens: Iterable<XmlToken>, styles: Iterable<XmlToken>, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
+  const formats = new OpenFormats()
+  for (const token of styles) formats.take(token)
   const sections: Section[] = []
   const cells = cellAllowance()
   let sheet: OpenSheet | null = null
   let tables = 0 // a cell may have a table of its own
   for (const token of tokens) {
-    if (token.kind === 'open' && token.name === 'table' && tables++ === 0) sheet = new OpenSheet(token.attributes['table:name'] ?? '', cells, allowed, wordsOf)
-    else if (token.kind === 'close' && token.name === 'table' && --tables === 0) {
+    if (token.kind === 'open' && token.name === 'table' && tables++ === 0) {
+      sheet = new OpenSheet(token.attributes['table:name'] ?? '', formats, cells, allowed, wordsOf)
+    } else if (token.kind === 'close' && token.name === 'table' && --tables === 0) {
       if (sheet && !sheet.isOfAnotherFile) sections.push(sheet.section)
       sheet = null
     } else if (tables === 1) sheet?.take(token)
+    else if (tables === 0) formats.take(token) // the styles stand before the first sheet
   }
   return sections
 }
@@ -32,11 +45,15 @@ class OpenSheet {
   private readonly rows: Row[] = []
   private readonly drawn: OpenBody
   private shapes = 0 // that are open, one inside the other
-  private row = { number: 1, times: 1, cells: [] as string[], column: 0, filled: 0 }
+  private readonly columns = new ColumnStyles()
+  private row = { number: 1, times: 1, style: undefined as string | undefined, cells: [] as string[], column: 0, filled: 0 }
   private cell: Cell | null = null
   private isParagraph = false
 
-  constructor(private readonly name: string, private readonly cells: Allowance, private readonly allowed: Allowance, wordsOf: (path: string) => string) {
+  constructor(
+    private readonly name: string, private readonly formats: OpenFormats, private readonly cells: Allowance, private readonly allowed: Allowance,
+    wordsOf: (path: string) => string,
+  ) {
     this.drawn = new OpenBody(allowed, wordsOf)
   }
 
@@ -61,8 +78,10 @@ class OpenSheet {
 
   private open(name: string, attributes: Record<string, string>): void {
     if (name === 'table-source') this.isOfAnotherFile = true
-    else if (name === 'table-row') this.row = { ...this.row, times: count(attributes['table:number-rows-repeated']), cells: [], column: 0, filled: 0 }
-    else if (isCell(name)) this.cell = { attributes, text: '' }
+    else if (name === 'table-column') this.columns.add(count(attributes['table:number-columns-repeated']), attributes[DEFAULT_STYLE])
+    else if (name === 'table-row') {
+      this.row = { ...this.row, times: count(attributes['table:number-rows-repeated']), style: attributes[DEFAULT_STYLE], cells: [], column: 0, filled: 0 }
+    } else if (isCell(name)) this.cell = { attributes, text: '' }
     else if (name === 'p') this.isParagraph = true
     else if (name === 's') this.add(spaces(attributes))
     else if (name === 'tab' || name === 'line-break') this.add(' ')
@@ -80,7 +99,7 @@ class OpenSheet {
     if (!this.cell) return
     const { row } = this
     const times = count(this.cell.attributes['table:number-columns-repeated'])
-    const text = written(this.cell)
+    const text = written(this.cell, () => this.formats.of(this.cell?.attributes['table:style-name'] ?? row.style ?? this.columns.at(row.column)))
     if (text) {
       if (row.column + times > MOST_COLUMNS) throw new FileProblem('damaged')
       this.cells.take(times)
@@ -97,7 +116,26 @@ class OpenSheet {
       this.cells.take(filled * times)
       for (let n = 0; n < times; n++) this.rows.push({ number: String(number + n), cells })
     }
-    this.row = { number: number + times, times: 1, cells: [], column: 0, filled: 0 }
+    this.row = { number: number + times, times: 1, style: undefined, cells: [], column: 0, filled: 0 }
+  }
+}
+
+/** The styles that the columns of a sheet give to their cells: LibreOffice says them only there when a whole column has one. */
+class ColumnStyles {
+  private readonly ranges: { end: number; style?: string }[] = []
+
+  add(times: number, style?: string): void {
+    this.ranges.push({ end: (this.ranges.at(-1)?.end ?? 0) + times, style })
+  }
+
+  at(column: number): string | undefined {
+    let from = 0, to = this.ranges.length
+    while (from < to) {
+      const middle = (from + to) >> 1
+      if (this.ranges[middle].end > column) to = middle
+      else from = middle + 1
+    }
+    return this.ranges[from]?.style
   }
 }
 
@@ -105,15 +143,26 @@ const isCell = (name: string) => name === 'table-cell' || name === 'covered-tabl
 const count = (repeated = '1') => Math.max(1, Number(repeated) || 1)
 
 /** What a cell says, in the manner of the Excel reader: its value where it has one, because its text may be rounded. */
-function written({ attributes, text }: Cell): string {
+function written({ attributes, text }: Cell, format: () => Moment | undefined): string {
   const type = attributes['office:value-type']
   const number = parseFloat(attributes['office:value'])
   if (type === 'percentage' && Number.isFinite(number)) return percent(number)
   if ((type === 'float' || type === 'currency') && Number.isFinite(number)) return shownNumber(number, null, 0)
   if (type === 'boolean') return attributes['office:boolean-value'] === 'true' ? 'TRUE' : 'FALSE'
-  const date = type === 'date' && /^(-?\d+-\d\d-\d\d)(?:T(\d\d:\d\d:\d\d))?/.exec(attributes['office:date-value'] ?? '')
-  if (date) return date[2] ? `${date[1]} ${date[2]}` : date[1]
-  const time = type === 'time' && /^PT(\d+)H(\d+)M(\d+)/.exec(attributes['office:time-value'] ?? '')
-  if (time) return time.slice(1).map((part) => part.padStart(2, '0')).join(':')
-  return oneLine(text).trim() || oneLine(attributes['office:string-value'] ?? '')
+  const moment = type === 'date' ? dateText(attributes['office:date-value'] ?? '', format()) : type === 'time' ? timeText(attributes['office:time-value'] ?? '', format()) : ''
+  return moment || oneLine(text).trim() || oneLine(attributes['office:string-value'] ?? '')
+}
+
+/** `2026-12-31` or `2026-12-31T09:00:00`. Empty when it is neither. */
+function dateText(value: string, shows = WHOLE): string {
+  const [date, time = '00:00:00'] = value.replace(/Z$/, '').split('T')
+  return momentText(Date.parse(`${date}T${time}Z`), shows)
+}
+
+/** `PT36H30M00S`. Without a format it is a length of time, which may be more than a day. */
+function timeText(value: string, shows: Moment = { length: 'h:mm:ss', places: 3 }): string {
+  const [, minus, days = 0, hours = 0, minutes = 0, seconds = 0] = /^(-?)P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(value) ?? []
+  if (minus === undefined) return ''
+  const ms = (((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds)) * (minus ? -1000 : 1000)
+  return shows.length ? lengthText(ms, shows) : momentText(ms, { time: true, places: shows.places })
 }
