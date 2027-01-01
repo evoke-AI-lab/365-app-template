@@ -55,10 +55,21 @@ describe('guideMistakes', () => {
     ['a file in another repository', { materials: [material('https://raw.githubusercontent.com/o/other/main/blank.pdf')] }, ['guide.materials.0.url']],
     ['a file on another site', { materials: [material('https://example.com/o/365-app-001-goals/main/blank.pdf')] }, ['guide.materials.0.url']],
     ['GitHub\'s page about a file', { materials: [material(`${REPO}/blob/main/print/blank.pdf`)] }, ['guide.materials.0.url']],
+    ['a file on a branch, which nobody has to approve', { materials: [material(`${FILES.replace('main', 'new-cards')}/blank.pdf`)] }, ['guide.materials.0.url']],
+    ['a file of a pull request', { materials: [material(`${FILES.replace('main', 'refs/pull/1/head')}/blank.pdf`)] }, ['guide.materials.0.url']],
     ['a picture as a material', { materials: [material(`${FILES}/blank.png`)] }, ['guide.materials.0.url']],
     ['names that the portal would leave out without a word', { ...whole, FAQ: [], search: { zh: ['目標'] } }, ['guide.FAQ', 'guide.search.zh']],
   ])('finds %s', (_what, guide, where) => {
     expect(places(guide)).toEqual(where)
+  })
+
+  it('takes a file on main however GitHub writes that, and one of a single commit, which nobody can exchange', () => {
+    for (const version of ['main', 'HEAD', 'refs/heads/main', '3bbc0192698faff3f380bb187a363c73247da8bd']) expect(places({ materials: [material(FILES.replace('main', version) + '/blank.pdf')] }), version).toEqual([])
+  })
+
+  it('counts characters as a reader does, and as the portal does', () => {
+    expect(places({ search: { 'zh-HK': ['𨋢'.repeat(40)] } })).toEqual([])
+    expect(places({ search: { 'zh-HK': ['𨋢'.repeat(41)] } })).toEqual(['guide.search.zh-HK.0'])
   })
 
   it('takes a file name with Chinese letters, capitals or a query, and the other address that GitHub has for a file', () => {
@@ -68,7 +79,9 @@ describe('guideMistakes', () => {
 
 describe('filesOnMain', () => {
   it('has the path of each material that is named on main, and leaves out what it cannot look up', () => {
-    expect(filesOnMain({ materials: [material(), material(`${FILES}/%E5%B7%A5.pdf`), material(`${REPO}/raw/main/a.zip`), material(`${FILES.replace('main', 'v1')}/old.pdf`), material('no address')] })).toEqual(['print/blank.pdf', 'print/工.pdf', 'a.zip'])
+    expect(filesOnMain({ materials: [material(), material(`${FILES}/%E5%B7%A5.pdf`), material(`${REPO}/raw/main/a.zip`), material(`${FILES.replace('main', '3bbc0192698faff3f380bb187a363c73247da8bd')}/old.pdf`), material('no address')] })).toEqual(['print/blank.pdf', 'print/工.pdf', 'a.zip'])
+    expect(filesOnMain({ materials: [material(`${FILES.replace('main', 'refs/heads/main')}/blank.pdf`), material(`${FILES.replace('main', 'HEAD')}/blank.pdf`)] })).toEqual(['print/blank.pdf', 'print/blank.pdf'])
+    expect(filesOnMain({ materials: [material(`${FILES}/100%.pdf`)] })).toEqual(['print/100%.pdf']) // no such file, and not an error about the address
     for (const guide of [undefined, null, 'A4', {}, { materials: 'x' }]) expect(filesOnMain(guide)).toEqual([])
   })
 })
