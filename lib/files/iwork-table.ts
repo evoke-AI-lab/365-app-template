@@ -1,0 +1,173 @@
+import type { Bytes } from './bytes'
+import type { IwaObject, Message } from './iwa'
+import { oneLine, percent, shownNumber, type Row } from './table'
+import { FileProblem } from './types'
+
+export type Table = { name: string; columns: number; rows: Row[] }
+
+/** The types of the objects that a table is made of. */
+const MODEL = 6001, TILE = 6002, LIST = 6005, LIST_PART = 6011
+/** What a cell has, by a number in it. A star, a slider or a menu is a number or a text too. */
+const NUMBER = 2, TEXT = 3, DATE = 5, TRUTH = 6, DURATION = 7, ERROR = 8, RICH_TEXT = 9, MONEY = 10
+/** Two kinds of number formats: a percentage, and a menu of before 2019, where the number says which of its choices it is. */
+const PERCENTAGE = 258, MENU = 266
+const DAY_0 = Date.UTC(2001, 0, 1), DAY_S = 86_400
+/** The offset of a cell that is not there. */
+const NOWHERE = 0xffff
+const ROWS_IN_TILE = 256
+/** A small file can say one long text in a million cells. No AI reads that. */
+const MOST_CHARACTERS = 100_000_000
+
+type List = Map<number, Message>
+type Cell = { kind: number; number: number; text?: number; richText?: number; format?: number }
+
+/** The tables of a file. `textOf` gives a text that has more than one look, by the number of its object. */
+export class IworkTables {
+  private readonly lists = new Map<number, List>()
+  private readonly tiles = new Set<number>()
+  private left = MOST_CHARACTERS
+
+  constructor(private readonly objects: Map<number, IwaObject>, private readonly textOf: (id: number) => string) {}
+
+  /** The table that `info` places on a page, a slide or a sheet. */
+  of(info: Message): Table | undefined {
+    const model = this.get(info.references(2)[0], MODEL)
+    const store = model?.message(4), tiles = store?.message(3)
+    if (!model || !store || !tiles) return undefined
+    const written = this.writer(store)
+    const columns = model.number(7) ?? 0
+    const rows = new Map<number, Row>()
+    for (const place of tiles.messages(1)) {
+      const before = (place.number(1) ?? 0) * (tiles.number(2) ?? ROWS_IN_TILE)
+      for (const row of this.rowsOf(place.references(2)[0])) {
+        const number = before + (row.number(1) ?? 0) + 1
+        const cells: string[] = []
+        for (const [column, cell] of cellsOf(row)) {
+          if (column >= columns) throw new FileProblem('damaged')
+          const text = oneLine(written(cell))
+          if ((this.left -= 1 + text.length) < 0) throw new FileProblem('damaged')
+          if (text) cells[column] = text
+        }
+        rows.set(number, { number: String(number), cells })
+      }
+    }
+    return { name: model.text(8), columns, rows: [...rows].sort(([a], [b]) => a - b).map(([, row]) => row) }
+  }
+
+  private get(id: number | undefined, type: number): Message | undefined {
+    const object = this.objects.get(id ?? -1)
+    return object?.type === type ? object.message : undefined
+  }
+
+  /** The rows of a tile, which belongs to one table. In a broken file a thousand tables can have the same. */
+  private rowsOf(id = -1): Message[] {
+    if (this.tiles.has(id)) throw new FileProblem('damaged')
+    this.tiles.add(id)
+    return this.get(id, TILE)?.messages(5) ?? []
+  }
+
+  /** What the cells of a table name by a number: a text, a format, a menu. */
+  private list(id = -1): List {
+    let list = this.lists.get(id)
+    if (!list) {
+      const first = this.get(id, LIST)
+      const parts = first ? [first, ...first.references(4).flatMap((part) => this.get(part, LIST_PART) ?? [])] : []
+      list = new Map(parts.flatMap((part) => part.messages(3)).map((entry) => [entry.number(1) ?? 0, entry]))
+      this.lists.set(id, list)
+    }
+    return list
+  }
+
+  private writer(store: Message): (cell: Cell) => string {
+    const [strings, richTexts, menus] = [4, 17, 16].map((field) => this.list(store.references(field)[0]))
+    const formats = this.list(store.references(22)[0] ?? store.references(11)[0])
+    const named = (entry: Message | undefined, field: number) => this.objects.get(entry?.references(field)[0] ?? -1)?.message
+    return ({ kind, number, text = -1, richText = -1, format = -1 }) => {
+      if (kind === TEXT) return strings.get(text)?.text(3) ?? ''
+      if (kind === RICH_TEXT) return this.textOf(named(richTexts.get(richText), 9)?.references(1)[0] ?? -1)
+      const shown = formats.get(format)?.message(6)
+      if (shown?.number(1) === MENU) return choiceOf(named(menus.get(shown.number(39) ?? -1), 4)?.messages(2)[number])
+      return value(kind, number, shown?.number(1) === PERCENTAGE)
+    }
+  }
+}
+
+/** The cells of a row by their columns. A file of before 2019 has them only in the old way, a later one has both. */
+function* cellsOf(row: Message): Generator<[column: number, cell: Cell]> {
+  const isNew = (row.bytes(6)?.length ?? 0) > 0
+  const cells = row.bytes(isNew ? 6 : 3), places = row.bytes(isNew ? 7 : 4)
+  if (!cells || !places) return
+  const unit = isNew && row.number(8) ? 4 : 1
+  for (let column = 0; column * 2 + 2 <= places.length; column++) {
+    const at = places.u16(column * 2)
+    if (at !== NOWHERE) yield [column, (isNew ? newCell : oldCell)(cells, at * unit)]
+  }
+}
+
+/** Reads the values of a cell in their order: each is there only when its mark is set. */
+function valuesOf(cells: Bytes, marks: number, at: number) {
+  return (mark: number, width: number): number | undefined => {
+    if (!(marks & mark)) return undefined
+    at += width
+    return at - width
+  }
+}
+
+function newCell(cells: Bytes, at: number): Cell {
+  const next = valuesOf(cells, cells.u32(at + 8), at + 12)
+  const decimal = next(0x1, 16), double = next(0x2, 8), seconds = next(0x4, 8), text = next(0x8, 4), richText = next(0x10, 4)
+  for (let mark = 0x20; mark <= 0x1000; mark *= 2) next(mark, 4) // its looks, its formula and its remark
+  const format = next(0x2000, 4)
+  const place = double ?? seconds
+  return {
+    kind: cells.u8(at + 1),
+    number: decimal !== undefined ? decimalAt(cells, decimal) : place !== undefined ? cells.f64(place) : NaN,
+    text: text && cells.u32(text), richText: richText && cells.u32(richText), format: format && cells.u32(format),
+  }
+}
+
+function oldCell(cells: Bytes, at: number): Cell {
+  const next = valuesOf(cells, cells.u32(at + 4), at + 12)
+  for (const mark of [0x2, 0x4, 0x8, 0x80, 0x100, 0x400, 0x800]) next(mark, 4) // its looks, its formula and its remark
+  const richText = next(0x200, 4), text = next(0x10, 4)
+  const place = next(0x20, 8) ?? next(0x40, 8)
+  const hasFormat = place !== undefined && cells.u32(at + 8) !== 0 // its number stands after the value
+  return {
+    kind: cells.u8(at + 1),
+    number: place === undefined ? NaN : cells.f64(place),
+    text: text && cells.u32(text), richText: richText && cells.u32(richText), format: hasFormat ? cells.u32(place + 8) : undefined,
+  }
+}
+
+/** A number of 34 decimal digits, in the 16 bytes of IEEE 754. */
+function decimalAt(cells: Bytes, at: number): number {
+  const high = cells.u16(at + 14)
+  let digits = BigInt(high & 1)
+  for (let n = 13; n >= 0; n--) digits = digits * BigInt(256) + BigInt(cells.u8(at + n))
+  const number = Number(`${digits}e${((high & 0x7fff) >> 1) - 6176}`)
+  return high & 0x8000 ? -number : number
+}
+
+function value(kind: number, number: number, isPercentage: boolean): string {
+  if (kind === ERROR) return '#ERROR!'
+  if (!Number.isFinite(number)) return ''
+  if (kind === TRUTH) return number > 0 ? 'TRUE' : 'FALSE'
+  if (kind === DATE) return shownNumber(number / DAY_S, 'date', DAY_0)
+  if (kind === DURATION) return duration(number)
+  if (kind !== NUMBER && kind !== MONEY) return ''
+  return isPercentage ? percent(number) : shownNumber(number, null, DAY_0)
+}
+
+/** `01:30:00`, and the parts of a second when there are any. */
+function duration(seconds: number): string {
+  const thousandths = Math.round(Math.abs(seconds) * 1000)
+  const parts = [thousandths / 3_600_000, (thousandths / 60_000) % 60, (thousandths / 1000) % 60].map((part) => String(Math.floor(part)).padStart(2, '0'))
+  const rest = thousandths % 1000
+  return `${seconds < 0 ? '-' : ''}${parts.join(':')}${rest ? `.${String(rest).padStart(3, '0').replace(/0+$/, '')}` : ''}`
+}
+
+/** A choice of a menu is a text or a number. */
+function choiceOf(choice: Message | undefined): string {
+  const number = choice?.message(4)?.bytes(1)
+  return choice?.message(5)?.text(1) || (number?.length === 8 ? String(number.f64(0)) : '')
+}

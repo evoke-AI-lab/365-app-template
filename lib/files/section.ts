@@ -9,6 +9,8 @@ export type Reading = {
   sections: Section[]
   /** A picture by its path. Without it, pictures in this kind of file are not read, and the AI is told so. */
   bytes?: (path: string) => Uint8Array<ArrayBuffer> | undefined
+  /** The same as a PDF, which is read in the place of the sections. */
+  pdf?: Uint8Array<ArrayBuffer>
 }
 
 /** Sections that are only text, each with one or more of them, without what says nothing. */

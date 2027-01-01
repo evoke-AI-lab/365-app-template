@@ -59,11 +59,13 @@ async function readingOf(kind: DocumentKind, bytes: Uint8Array): Promise<Reading
   if (kind === 'oldOffice') return (await import('./old-office')).readOldOffice(bytes)
   if (kind === 'rtf') return (await import('./rtf')).readRtf(bytes)
   if (kind === 'openDocument') return (await import('./open-document')).readOpenDocument(bytes)
+  if (kind === 'iwork') return (await import('./iwork')).readIwork(bytes)
   return (await import('./office')).readOffice(kind, bytes)
 }
 
 async function* readDocument(kind: DocumentKind, file: File, label: string): AsyncGenerator<Piece> {
-  const { sections, bytes } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
+  const { sections, bytes, pdf } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
+  if (pdf) return yield* (await import('./pdf')).readPdf(new Blob([pdf]), label)
   // Where pictures are not read there may be some. As a PDF it can be read, and that is what the page then says.
   if (sections.length === 0) throw new FileProblem(bytes ? 'empty' : 'unsupported')
   const { readPicture } = await import('./picture')

@@ -41,6 +41,11 @@ describe('readFiles', () => {
     expect((await read([chosen('scan.rtf', '{\\rtf1{\\pict 00}}')])).problems).toEqual([[1, 'unsupported']])
   })
 
+  it('looks at the picture of the first page where an iWork file has no text, and says that the others are missing', async () => {
+    const pages = zipSync({ 'preview.jpg': strToU8('no picture') }) as Uint8Array<ArrayBuffer>
+    expect((await read([chosen('poster.pages', pages)])).pieces).toEqual([{ label: 'File 1, its first page (others cannot be read): a picture here could not be read' }])
+  })
+
   it('ends with an error when nothing could be read at all', async () => {
     expect((await read([chosen('a.txt', '')])).error).toBeInstanceOf(NothingToRead)
   })

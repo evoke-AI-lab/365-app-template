@@ -43,6 +43,13 @@ describe('kindOf', () => {
     expect(why('drawing.odg', packed('graphics'))).toBe('no: unsupported')
   })
 
+  it('knows a Pages, Keynote or Numbers file by its name, its type or a part in it', () => {
+    for (const name of ['Letter.pages', 'talk.KEY', 'marks.numbers']) expect(why(name, 'PK\x03\x04'), name).toBe('iwork')
+    expect(why('download', 'PK\x03\x04', 'application/vnd.apple.keynote')).toBe('iwork')
+    expect(why('download', `PK\x03\x04${'\x00'.repeat(26)}Index/Document.iwa`)).toBe('iwork')
+    expect(why('private.key', '-----BEGIN')).toBe('text')
+  })
+
   it('takes what looks like text as text, code and Big5 too, and nothing else', () => {
     expect(why('notes', 'Hello\r\n\tworld')).toBe('text')
     expect(why('main.ts', 'export const a = 1\n', 'video/mp2t')).toBe('text')

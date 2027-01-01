@@ -23,15 +23,25 @@ export function tableText(rows: Row[]): string {
   const filled = rows.filter(({ cells }) => cells.length > 0)
   const columns = filled.reduce((most, { cells }) => Math.max(most, cells.length), 0)
   if (columns === 0) return ''
-  let characters = 0
-  for (const { cells } of filled) {
-    characters += cells.length
-    cells.forEach((cell) => (characters += cell.length))
-    if (characters > MOST_CHARACTERS) throw new FileProblem('damaged')
-  }
+  checkLength(filled, (cells) => cells.length)
   const line = (first: string, cells: string[]) => [first, ...Array.from(cells, (c) => c ?? '')].join('\t').trimEnd()
   const letters = line('', Array.from({ length: columns }, (_, n) => letterOf(n)))
   return [letters, ...filled.map(({ number, cells }) => line(number, cells))].join('\n')
+}
+
+/** A table that stands in a text, as office-text.ts gives one: a line for each row, and a tab after each cell. */
+export function lineTable({ rows, columns }: { rows: Row[]; columns: number }): string {
+  checkLength(rows, () => columns)
+  return rows.map(({ cells }) => Array.from({ length: columns }, (_, n) => `${cells[n] ?? ''}\t`).join('')).join('\n')
+}
+
+function checkLength(rows: Row[], columnsOf: (cells: string[]) => number): void {
+  let characters = 0
+  for (const { cells } of rows) {
+    characters += columnsOf(cells)
+    cells.forEach((cell) => (characters += cell.length))
+    if (characters > MOST_CHARACTERS) throw new FileProblem('damaged')
+  }
 }
 
 /** A number as Excel shows it, as nearly as it matters: a date is a number in the file, and so is a percentage. */

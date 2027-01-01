@@ -2,7 +2,7 @@ import { FileProblem, type Why } from './types'
 
 export type OfficeKind = 'word' | 'slides' | 'sheet'
 /** What is read whole, and is made of sections. */
-export type DocumentKind = OfficeKind | 'oldOffice' | 'rtf' | 'openDocument'
+export type DocumentKind = OfficeKind | 'oldOffice' | 'rtf' | 'openDocument' | 'iwork'
 export type Kind = 'picture' | 'pdf' | DocumentKind | 'video' | 'text'
 
 /** How much of a file `kindOf` has to see. */
@@ -22,6 +22,8 @@ const GOOGLE = /\.g(doc|sheet|slides|draw|form)$/
 /** Such a file says what it is as the first thing in its zip, unless somebody packed it again. */
 const OPEN_DOCUMENT = /^PK\x03\x04[^]{26,100}application\/vnd\.oasis\.opendocument\.(text|spreadsheet|presentation)/
 const OPEN_DOCUMENT_NAME = /\.(odt|ott|odm|ods|ots|odp|otp)$|opendocument\.(text|spreadsheet|presentation)/
+/** Pages, Keynote and Numbers, by name, type, or the names of the parts in it. */
+const IWORK_NAME = /\.(pages|key|numbers|template|kth|nmbtemplate)$/, IWORK_TYPE = /apple\.(pages|keynote|numbers)|x-iwork/, IWORK_PART = /\bIndex(\.zip|\/[\w/-]+\.iwa)/
 
 /**
  * What a file is, by how it begins, and by its name only where that does not settle it: a name can be wrong, and a phone gives
@@ -35,7 +37,11 @@ export function kindOf(name: string, type: string, head: Uint8Array): Kind {
 
   if (start.includes('%PDF-')) return 'pdf'
   if (OPEN_DOCUMENT.test(start)) return 'openDocument'
-  if (start.startsWith('PK\x03\x04')) return office ?? (OPEN_DOCUMENT_NAME.test(lower) || OPEN_DOCUMENT_NAME.test(type) ? 'openDocument' : no('unsupported'))
+  if (start.startsWith('PK\x03\x04')) {
+    if (office) return office
+    if (OPEN_DOCUMENT_NAME.test(lower) || OPEN_DOCUMENT_NAME.test(type)) return 'openDocument'
+    return IWORK_NAME.test(lower) || IWORK_TYPE.test(type) || IWORK_PART.test(start) ? 'iwork' : no('unsupported')
+  }
   // The container of the old Office files, and of a new one with a password. Which it is stands further inside.
   if (start.startsWith('\xd0\xcf\x11\xe0')) return 'oldOffice'
   if (/^(\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\0|MM\0\*)/.test(start) || /^RIFF[^]{4}WEBP/.test(start)) return 'picture'
