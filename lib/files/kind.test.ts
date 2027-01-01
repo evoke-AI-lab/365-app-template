@@ -69,15 +69,44 @@ describe('kindOf', () => {
     }
   })
 
-  it('takes every kind of text on the list of the AI provider as text, whatever type a browser gives it', () => {
-    const texts: [name: string, type: string, start: string][] = [
-      ['a.txt', 'text/plain', 'ID3 is a tag of music files'], ['a.md', '', '# Title'], ['a.json', 'application/json', '{"a": 1}'], ['a.html', 'text/html', '<!doctype html>'],
-      ['a.xml', 'text/xml', '<?xml version="1.0"?>'], ['a.eml', 'message/rfc822', 'From: a\r\nSubject: =?utf-8?B?5Lit?=\r\n'], ['a.mht', 'multipart/related', 'MIME-Version: 1.0\r\n'],
-      ['a.ics', 'text/calendar', 'BEGIN:VCALENDAR\r\n'], ['a.vcf', 'text/vcard', 'BEGIN:VCARD\r\n'], ['a.srt', 'application/x-subrip', '1\r\n00:00:01,000 --> 00:00:02,000\r\n'],
-      ['a.vtt', 'text/vtt', 'WEBVTT\n\n'], ['a.csv', 'text/csv', '\xef\xbb\xbfa,b\r\n'], ['a.tsv', 'text/tab-separated-values', 'a\tb\r\n'], ['a.iif', '', '!TRNS\tTRNSID\r\n'],
-      ['a.py', 'text/x-python-script', 'import re\n'], ['a.sh', '', '#!/bin/sh\n'], ['a.tex', '', '\\documentclass{article}'], ['a.m3u', 'audio/x-mpegurl', '#EXTM3U\n'],
-    ]
-    for (const [name, type, start] of texts) expect(why(name, start, type), name).toBe('text')
+  // The list is "Accepted file types" at https://developers.openai.com/api/docs/guides/file-inputs, as it was on 31 December 2026.
+  it('takes every kind of text on the list of the AI provider as text, by its name and by its type', () => {
+    const names = ('asm bat c cc conf cpp css cxx def dic eml h hh htm html ics ifb in js json ksh list log markdown md mht mhtml mime mjs nws pl py rst s sql srt text ' +
+      'txt vcf vtt xml csv tsv iif').split(' ')
+    const types = ('application/javascript application/typescript text/xml text/x-shellscript text/x-rst text/x-makefile text/x-lisp text/x-asm text/vbscript text/css ' +
+      'message/rfc822 application/x-sql application/x-scala application/x-rust application/x-powershell text/x-diff text/x-patch application/x-patch ' +
+      'text/plain text/markdown text/x-java text/x-script.python text/x-python text/x-c text/x-c++ text/x-golang text/html text/x-php application/x-php ' +
+      'application/x-httpd-php application/x-httpd-php-source text/x-ruby text/x-sh text/x-bash application/x-bash text/x-zsh text/x-tex text/x-csharp ' +
+      'application/json text/x-typescript text/javascript text/x-go text/x-rust text/x-scala text/x-kotlin text/x-swift text/x-lua text/x-r text/x-R ' +
+      'text/x-julia text/x-perl text/x-objectivec text/x-objectivec++ text/x-erlang text/x-elixir text/x-haskell text/x-clojure text/x-groovy text/x-dart ' +
+      'text/x-awk application/x-awk text/jsx text/tsx text/x-handlebars text/x-mustache text/x-ejs text/x-jinja2 text/x-liquid text/x-erb text/x-twig ' +
+      'text/x-pug text/x-jade text/x-tmpl text/x-cmake text/x-dockerfile text/x-gradle text/x-ini text/x-properties text/x-protobuf application/x-protobuf ' +
+      'text/x-sql text/x-sass text/x-scss text/x-less text/x-hcl text/x-terraform application/x-terraform text/x-toml application/x-toml application/graphql ' +
+      'application/x-graphql text/x-graphql application/x-ndjson application/json5 application/x-json5 text/x-yaml application/toml application/x-yaml ' +
+      'application/yaml text/x-astro text/srt application/x-subrip text/x-subrip text/vtt text/x-vcard text/calendar text/csv application/csv text/tsv ' +
+      'text/x-iif application/x-iif').split(' ')
+    for (const start of ['some words\n', '\xef\xbb\xbf<?xml version="1.0"?>\n', 'From: a\r\nSubject: =?utf-8?B?5Lit?=\r\n']) {
+      expect(names.filter((name) => why(`a.${name}`, start, 'application/octet-stream') !== 'text')).toEqual([])
+      expect(types.filter((type) => why('download', start, type) !== 'text')).toEqual([])
+    }
+  })
+
+  it('takes every other kind on that list as what it is, by its name or by its type', () => {
+    const old = '\xd0\xcf\x11\xe0', zipped = 'PK\x03\x04'
+    for (const name of 'xla xlb xlc xlm xls xlt xlw doc dot pot ppa pps ppt pwz wiz'.split(' ')) expect(why(`a.${name}`, old), name).toBe('oldOffice')
+    const byName = { docx: 'word', xlsx: 'sheet', pptx: 'slides', odt: 'openDocument', pages: 'iwork', key: 'iwork' }
+    const office = 'application/vnd.openxmlformats-officedocument', byType = {
+      [`${office}.wordprocessingml.document`]: 'word', [`${office}.spreadsheetml.sheet`]: 'sheet', [`${office}.presentationml.presentation`]: 'slides',
+      'application/vnd.oasis.opendocument.text': 'openDocument', 'application/vnd.apple.pages': 'iwork', 'application/vnd.apple.keynote': 'iwork', 'application/vnd.apple.iwork': 'iwork',
+    }
+    expect(Object.fromEntries(Object.keys(byName).map((name) => [name, why(`a.${name}`, zipped)]))).toEqual(byName)
+    expect(Object.fromEntries(Object.keys(byType).map((type) => [type, why('download', zipped, type)]))).toEqual(byType)
+  })
+
+  it('says of a file of Office from before 1997 that it is too old, whatever its name, and reads a table that only lacks the container', () => {
+    const starts = ['\x09\0\x04\0', '\x09\x02\x06\0', '\x09\x04\x06\0\0\0\x10\0', '\xdb\xa5-\0\0\0', '\x9b\xa5!\0', '1\xbe\0\0', '\xfe7\0#', '\xfe4\0\0']
+    for (const start of starts) expect(why('a.xlw', start), JSON.stringify(start)).toBe('no: oldOffice')
+    for (const start of ['\x09\x08\x10\0\0\x06', '\x09\x08\x08\0\0\x05']) expect(why('Excel.xlb', start)).toBe('oldOffice')
   })
 
   it('says of a recording that it is one, also when it is in the container of a video', () => {
@@ -86,8 +115,11 @@ describe('kindOf', () => {
     expect(why('film.ogv', 'OggS\0\x02', 'video/ogg')).toBe('video')
   })
 
-  it('says of a file of Google Drive that it is only a link', () => {
-    for (const name of ['lesson.gdoc', 'marks.gsheet', 'Talk.GSLIDES', 'a.gdraw', 'a.gform']) expect(why(name, '{"doc_id": "x"}'), name).toBe('no: google')
+  it('says of a file of Google Drive that it is only a link, and whether the document behind it can be downloaded as one', () => {
+    for (const start of ['{"doc_id": "x"}', '']) {
+      for (const name of ['lesson.gdoc', 'marks.gsheet', 'Talk.GSLIDES', 'a.gdraw']) expect(why(name, start), name).toBe('no: google')
+      for (const name of ['form', 'map', 'site', 'jam', 'script', 'link', 'vid']) expect(why(`a.g${name}`, start), name).toBe('no: googleLink')
+    }
   })
 
   it('says that an empty file is empty', () => {

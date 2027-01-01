@@ -59,7 +59,7 @@ describe('readFiles', () => {
   })
 
   it('does not say that a file is empty when it may have pictures that are not read', async () => {
-    expect((await read([chosen('scan.rtf', '{\\rtf1{\\pict 00}}')])).problems).toEqual([[1, 'unsupported']])
+    expect((await read([chosen('scan.rtf', '{\\rtf1{\\pict 00}}')])).problems).toEqual([[1, 'noText']])
   })
 
   it('looks at the picture of the first page where an iWork file has no text, and says that the others are missing', async () => {

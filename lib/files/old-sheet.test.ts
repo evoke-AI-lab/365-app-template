@@ -100,6 +100,17 @@ describe('an old Excel file', () => {
     expect([unread(0), unread(1)]).toEqual([[], ['units']])
   })
 
+  it('is read without the container too, and is too old when it is of Excel 4 in either', () => {
+    const begin = (kind: number, version: number) => record(kind, ...u16(version, 5, 0, 0)), number = record(0x0203, ...u16(0, 0, 0), ...f64(1))
+    const sheet = (at: number) => record(0x0085, ...u32(at), 0, 0, 2, 0, ...narrow('S1'))
+    const at = begin(0x0809, 0x0600).length + sheet(0).length + END.length
+    const bare = Uint8Array.from([...begin(0x0809, 0x0600), ...sheet(at), ...END, ...begin(0x0809, 0x0600), ...number, ...END])
+    expect(textOf(bare)).toEqual([['sheet "S1"', ['\tA', '1\t1']]])
+    for (const old of [begin(0x0409, 0), begin(0x0809, 0x0400)]) {
+      expect(() => read(compound({ Workbook: Uint8Array.from([...old, ...number, ...END]) }))).toThrow(expect.objectContaining({ why: 'oldOffice' }))
+    }
+  })
+
   it('of Excel 5 has a long remark whole, which goes on in another record', () => {
     const note = (row: number, text: string) => record(0x1c, ...u16(row, 1, text.length), ...narrow(text))
     expect(textOf(book([], [...note(2, 'one '), ...note(0xffff, 'remark')], { version: 0x0500, name: [2, ...narrow('S1')] }))).toEqual([['sheet "S1"', ['Comments on cells:', 'B3: one remark']]])

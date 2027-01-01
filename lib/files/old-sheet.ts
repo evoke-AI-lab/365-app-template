@@ -7,7 +7,7 @@ import { oneLine, remarksText, tableText, type Remark, type Row } from './table'
 import { FileProblem } from './types'
 
 /** The kinds of records that matter here, by their numbers in the file. */
-const BEGIN = 0x0809, END = 0x000a, CONTINUE = 0x003c
+const BEGIN = 0x0809, BEGIN_BEFORE = [0x0009, 0x0209, 0x0409], END = 0x000a, CONTINUE = 0x003c
 const PASSWORD = 0x002f, CODE_PAGE = 0x0042, DATES = 0x0022, SHEET = 0x0085, STRINGS = 0x00fc, FORMAT = 0x041e, STYLE = 0x00e0
 const SHARED_TEXT = 0x00fd, TEXT = 0x0204, RICH_TEXT = 0x00d6, NUMBER = 0x0203, SHORT_NUMBER = 0x027e, SHORT_NUMBERS = 0x00bd
 const FORMULA = 0x0006, FORMULA_TEXT = 0x0207, TRUTH_OR_ERROR = 0x0205
@@ -64,9 +64,9 @@ function* recordsOf(file: Bytes, from: number, to: number): Generator<Part> {
 
 /** What the first part of the file says for all sheets. */
 function bookOf(file: Bytes): Book {
-  if (file.u16(0) !== BEGIN) throw new FileProblem('damaged')
   const version = file.u16(4)
-  if (version !== EXCEL_97 && version !== EXCEL_5) throw new FileProblem('unsupported')
+  if (BEGIN_BEFORE.includes(file.u16(0)) || (file.u16(0) === BEGIN && version < EXCEL_5)) throw new FileProblem('oldOffice')
+  if (file.u16(0) !== BEGIN || (version !== EXCEL_97 && version !== EXCEL_5)) throw new FileProblem('damaged')
   const book: Book = { isUnicode: version === EXCEL_97, decoder: decoderOf(1252), day0: DAY_0, strings: [], formats: [], sheets: [] }
   const own = new Map<number, Shown>()
   const styles: number[] = []

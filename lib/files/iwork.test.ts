@@ -171,9 +171,11 @@ describe('readIwork', () => {
     expect(readIwork(zip('index.xml', 'QuickLook/Thumbnail.jpg', 'QuickLook/Preview.pdf'))).toEqual({ sections: [], pdf: strToU8('QuickLook/Preview.pdf') })
   })
 
-  it('says why it cannot read a file: a password, or nothing in it that it knows', () => {
+  it('says why it cannot read a file: a password, a program of before 2013, no text, or nothing in it that it knows', () => {
     expect(() => readIwork(zip('Index/Document.iwa', '.iwpv2', '.iwph'))).toThrow(why('password'))
-    for (const file of [iwork(empty), zip('index.apxl', 'thumbs/st0.jpg'), zip('a.txt')]) expect(() => readIwork(file)).toThrow(why('unsupported'))
+    for (const file of [zip('index.apxl', 'thumbs/st0.jpg'), zip('index.xml'), zip('a.pages/index.xml.gz')]) expect(() => readIwork(file)).toThrow(why('oldIwork'))
+    expect(() => readIwork(iwork(empty))).toThrow(why('noText'))
+    expect(() => readIwork(zip('a.txt'))).toThrow(why('unsupported'))
   })
 
   it('opens the zip in a zip that some versions make', () => {
@@ -182,6 +184,6 @@ describe('readIwork', () => {
   })
 
   it('reads a broken file to its end or says that it is damaged, and never hangs', () => {
-    for (const reason of readBroken(fixture(KEYNOTE), readIwork, 100)) expect([null, 'damaged', 'unsupported']).toContain(reason)
+    for (const reason of readBroken(fixture(KEYNOTE), readIwork, 100)) expect([null, 'damaged', 'noText', 'unsupported']).toContain(reason)
   })
 })

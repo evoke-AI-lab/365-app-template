@@ -69,8 +69,7 @@ async function readingOf(kind: DocumentKind, bytes: Uint8Array): Promise<Reading
 async function* readDocument(kind: DocumentKind, file: File, label: string): AsyncGenerator<Piece> {
   const { sections, unread = [], bytes, pdf } = await readingOf(kind, new Uint8Array(await file.arrayBuffer()))
   if (pdf) return yield* (await import('./pdf')).readPdf(new Blob([pdf]), label)
-  // Where pictures are not read there may be some. As a PDF it can be read, and that is what the page then says.
-  if (sections.length === 0) throw new FileProblem(bytes ? 'empty' : 'unsupported')
+  if (sections.length === 0) throw new FileProblem(bytes ? 'empty' : 'noText')
   const { readPicture } = await import('./picture')
   const seen = new Set<string>()
   for (const { name, contents } of sections) {

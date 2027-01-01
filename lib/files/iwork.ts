@@ -5,10 +5,12 @@ import { once } from './lines'
 import { textSections, type Reading, type Section, type Unread } from './section'
 import { lineTable, tableText } from './table'
 import { FileProblem } from './types'
-import { unzipped } from './zip'
+import { pathsIn, unzipped } from './zip'
 
 /** The first object of a file, and its type when the file is of Pages. */
 const DOCUMENT = 1, PAGES = 10_000
+/** What the document was called in a file of before 2013. */
+const OLD_DOCUMENT = /(^|\/)index\.(xml|apxl)(\.gz)?$/
 /** Kinds of texts. A box says none. */
 const HEADER = 1, FOOTNOTE = 2
 
@@ -25,7 +27,7 @@ export function readIwork(file: Uint8Array): Reading {
   const sectionsOf = document?.type === PAGES ? pagesSections : document?.message.references(1).length ? sheetSections : slideSections
   const unread = new Set<Unread>()
   const sections = sectionsOf(objects, textAllowance(), unread)
-  return sections.length > 0 ? { sections, unread } : previewOf(file)
+  return sections.length > 0 ? { sections, unread } : previewOf(file, objects.size > 0)
 }
 
 type Objects = Map<number, IwaObject>
@@ -79,10 +81,10 @@ function slidesOf(objects: Objects): Message[] {
   return [...nodes].flatMap((id) => get(get(id)?.references(2)[0]) ?? [])
 }
 
-function previewOf(file: Uint8Array): Reading {
+function previewOf(file: Uint8Array, isNew: boolean): Reading {
   const found = Object.entries(unzipped(file, (path) => /(^|\/)(preview\.jpg|QuickLook\/Preview\.pdf)$/i.test(path)))
   const pdf = found.find(([path]) => path.endsWith('.pdf')), picture = found.find(([path]) => path.endsWith('.jpg'))
   if (pdf) return { sections: [], pdf: pdf[1] }
   if (picture) return { sections: [{ name: 'its first page (others cannot be read)', contents: [{ picture: picture[0] }] }], bytes: () => picture[1] }
-  throw new FileProblem('unsupported')
+  throw new FileProblem(isNew ? 'noText' : pathsIn(file).some((path) => OLD_DOCUMENT.test(path)) ? 'oldIwork' : 'unsupported')
 }

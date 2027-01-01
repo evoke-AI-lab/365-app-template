@@ -26,11 +26,11 @@ const ROW_END = '\ufdd0', IN_CELL = '\ufdd1', HEADING_END = 0xfdd1
 
 /** What a Word 97–2003 file says. `stream` gives the others beside `word`, its main one. Throws `FileProblem`. */
 export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | undefined): Section[] {
-  if (word.u16(0) === WORD_6) throw new FileProblem('unsupported')
+  if (word.u16(0) === WORD_6) throw new FileProblem('oldOffice')
   if (word.u16(0) !== WORD_97) throw new FileProblem('damaged')
   const flags = word.u16(FLAGS)
   if (flags & HAS_PASSWORD) throw new FileProblem('password')
-  if (word.u16(VERSION) < FIRST_VERSION) throw new FileProblem('unsupported')
+  if (word.u16(VERSION) < FIRST_VERSION) throw new FileProblem('oldOffice')
   const table = stream(flags & OTHER_TABLE ? '1Table' : '0Table')
   if (!table) throw new FileProblem('damaged')
 

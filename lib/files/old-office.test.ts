@@ -8,4 +8,8 @@ describe('a file in the old container', () => {
     expect(() => readOldOffice(compound({ EncryptionInfo: some, EncryptedPackage: some }))).toThrow(expect.objectContaining({ why: 'password' }))
     expect(() => readOldOffice(compound({ '__properties_version1.0': some }))).toThrow(expect.objectContaining({ why: 'unsupported' }))
   })
+
+  it('that PowerPoint 95 made is too old', () => {
+    expect(() => readOldOffice(compound({ PP40: new Uint8Array(100) }))).toThrow(expect.objectContaining({ why: 'oldOffice' }))
+  })
 })

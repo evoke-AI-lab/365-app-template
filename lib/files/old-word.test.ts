@@ -135,7 +135,7 @@ describe('an old Word file', () => {
     expect(() => read(word([['secret', true]], 0x0100).file())).toThrow(expect.objectContaining({ why: 'password' }))
     const older = word([['old', true]])
     older.main[0] = 0xdc
-    for (const { file } of [older, word([['old', true]], 0, 0x65)]) expect(() => read(file())).toThrow(expect.objectContaining({ why: 'unsupported' }))
+    for (const { file } of [older, word([['old', true]], 0, 0x65)]) expect(() => read(file())).toThrow(expect.objectContaining({ why: 'oldOffice' }))
   })
 
   it('that is broken says so: a piece that lies past the end, or that is longer than the file', () => {

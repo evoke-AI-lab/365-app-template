@@ -29,6 +29,9 @@ export function unzipped(file: Uint8Array, isWanted: (path: string) => boolean):
   return parts
 }
 
+/** What is in a zip, by the names of its parts. Throws `FileProblem`. */
+export const pathsIn = (file: Uint8Array): string[] => [...partsOf(new Bytes(file))].map(({ name }) => name)
+
 function* partsOf(zip: Bytes): Generator<Part> {
   let { count, at } = listOf(zip)
   for (; count > 0; count--) {
