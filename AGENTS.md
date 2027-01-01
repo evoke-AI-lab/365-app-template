@@ -109,7 +109,8 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 
 ### Files
 
-A question can have files with it: pictures, PDF, Word, PowerPoint, Excel, videos, texts and whole folders, of any size and number.
+A question can have files with it, of any size and number, and whole folders: pictures, PDF, Word, PowerPoint and Excel (old and
+new), RTF, OpenDocument, Pages, Keynote, Numbers, videos and texts. The table in `README.md` says what the AI gets of each.
 Three things make it so, as in the template's demo:
 
 ```tsx
@@ -129,7 +130,14 @@ In `answer`, `withFiles` puts them before the question, and tells the AI that wh
 - **One request stays below 10 MB:** Next.js cuts a longer body off without a word. `lib/files/batches.ts` sees to it.
 - **A file has a number for the AI, not its name,** which is often a pupil's. Keep the line that asks to cover names first.
 - **It costs credit.** A photo is up to 36,000 tokens, a page of a PDF about 3,000, a minute of video about 70,000.
-- **Another kind of file** is a line in `lib/files/kind.ts` and a reader beside it, which gives `Piece`s one after the other.
+- **Another kind of file** is a line in `lib/files/kind.ts`, one in `lib/files/read.ts` that loads its reader with the first such
+  file, and the reader: for a document a function that gives `Section`s (`lib/files/section.ts`), or else `Piece`s one after the
+  other. What it does not read it says: without `bytes` the AI is told that pictures are missing. A reader that gives wrong text
+  is worse than none.
+- **A file can be broken, or made to do harm.** A reader checks each length and place before it uses it, reads nothing twice, and
+  says `FileProblem('damaged')`. `readBroken` (`lib/files/fixtures/broken.ts`) tries that with hundreds of broken files.
+- **A test reads a real file,** which the program itself wrote, from `lib/files/fixtures/`. This repository is public, and a program
+  puts its user's name into a file: make one with invented words, and search its bytes for your name before you commit it.
 
 ## Work that stays
 
@@ -190,7 +198,7 @@ kept.turnOff()  // the user pressed "Stop keeping": it is deleted
 | `next`, `react`, `react-dom` | The app |
 | `jose` | Checking the portal's identity token |
 | `pdfjs-dist` | Reading a PDF in the browser. Loaded with the first PDF, and only in an app that uses AI |
-| `fflate` | Opening Word, PowerPoint and Excel files in the browser. Loaded with the first one |
+| `fflate` | Opening what is a zip in the browser: Word, PowerPoint, Excel, OpenDocument, Pages, Keynote, Numbers. Loaded with the first one |
 | `server-only` | Stops the build when server code gets into the browser |
 | `tailwindcss`, `@tailwindcss/postcss` | The look of your own pages |
 | `typescript`, `vitest`, `@types/*` | Types and tests |

@@ -92,7 +92,7 @@ App 有兩種執行方式：
 
 要用的只有五件：`aiRoute()` 建立 route，裏面用 `streamChat()` 取得文字，或用 `chatJson()` 按 JSON schema 取得資料（例如一份測驗）；在瀏覽器用 `useAnswer()` 顯示答案，用 `<AiNotice>` 說明為甚麼沒有答案。例子見 `app/api/chat/route.ts` 和 `app/DemoForm.tsx`，規則見 `AGENTS.md` 的「AI」。
 
-#### 圖片、資料夾、PDF、Office 檔案和影片
+#### 圖片、資料夾、PDF、文件和影片
 
 用戶可以把檔案或整個資料夾加到問題裏，大小和數目不限。示範頁已經做好：在 route 加 `question`，在頁面用 `<FilePicker>`，再呼叫 `ask(body, files)`。
 
@@ -100,14 +100,15 @@ App 有兩種執行方式：
 |---|---|
 | 相片、截圖 | 全部像素（最多約 3,000 萬），所以細字也看得清。拍攝地點等資料不會送出 |
 | PDF | 每頁一張圖，連同頁上的文字；掃描本會用較高解像度 |
-| Word、PowerPoint、Excel | 文字、表格、圖表的數字、講者備註和裏面的圖片 |
+| Word、PowerPoint、Excel、OpenDocument（`.odt`、`.odp`、`.ods`） | 文字、表格、圖表的數字、講者備註和裏面的圖片 |
+| 舊版 Office（`.doc`、`.ppt`、`.xls`）、RTF、Pages、Keynote、Numbers | 文字、表格和講者備註。裏面的圖片和圖表不會讀，AI 會知道這一點；要讀的話先存成 PDF |
 | 影片 | 每秒一張畫面，一段影片最多 300 張，並附時間。聲音不會讀 |
-| 文字、CSV、程式碼 | 原文，包括 Big5 和 UTF-16 |
+| 文字、CSV、HTML、電郵（`.eml`）、字幕、程式碼 | 原文，包括 Big5 和 UTF-16 |
 
 - **檔案由瀏覽器讀取，** 不會上傳到 App 的伺服器儲存。送出的只有讀到的圖片和文字，經 App 和 365 去到 OpenAI。
 - **一次放不下就分開送。** AI 先為每一部分寫筆記，最後按筆記回答。中途失敗的話，再按一次「傳送」會由未讀的部分繼續，已讀的不用再付。
 - **AI 只知道檔案的編號，** 不知道檔案名稱，除非用戶在問題中寫出名稱，因為檔案名稱常常是學生姓名。
-- **讀不到的檔案** 會在旁邊寫明原因，其他照讀。舊版 Office（`.doc`、`.xls`、`.ppt`）、有密碼的檔案和錄音不支援。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
+- **讀不到的檔案** 會在旁邊寫明原因，其他照讀。不支援的有：有密碼的檔案、錄音、Google 文件的連結檔（`.gdoc`、`.gsheet`、`.gslides`），以及 Word 95、PowerPoint 95、Excel 4 或更早的檔案。Pages、Keynote、Numbers 讀 2013 年或以後的版本；沒有文字的只看首頁的圖片，更早的要檔案裏有 PDF 預覽才讀到。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
 - **獨立模式：** 模型要懂得看圖。`gpt-6-luna` 可以。模型不認識 `detail: original` 的話，在環境變數設 `AI_PICTURE_DETAIL=high`。
 - **沒有用 AI 的 App** 也帶着這些程式碼，但不會送到瀏覽器：`usesAi` 是 `false` 時，建置不會放入讀 PDF 的檔案。
 
@@ -333,7 +334,7 @@ To name a model, add `model` to the options of `streamChat()` or `chatJson()`, b
 
 There are only five things to use: `aiRoute()` makes the route, and in it `streamChat()` gets a text, or `chatJson()` gets data in the shape of a JSON schema (a quiz, for example); in the browser `useAnswer()` shows the answer, and `<AiNotice>` says why there is none. See `app/api/chat/route.ts` and `app/DemoForm.tsx` for an example, and "AI" in `AGENTS.md` for the rules.
 
-#### Pictures, folders, PDF, Office files and video
+#### Pictures, folders, PDF, documents and video
 
 A user can add files or a whole folder to a question, of any size and number. The demo page has it all: `question` in the route, `<FilePicker>` on the page, and `ask(body, files)`.
 
@@ -341,14 +342,15 @@ A user can add files or a whole folder to a question, of any size and number. Th
 |---|---|
 | Photo, screenshot | Every pixel (up to about 30 million), so that small print can be read. Where it was taken is not sent |
 | PDF | A picture of each page, and the text on it; a scan at a higher resolution |
-| Word, PowerPoint, Excel | The text, tables, the numbers of charts, speaker's notes, and the pictures inside |
+| Word, PowerPoint, Excel, OpenDocument (`.odt`, `.odp`, `.ods`) | The text, tables, the numbers of charts, speaker's notes, and the pictures inside |
+| Old Office (`.doc`, `.ppt`, `.xls`), RTF, Pages, Keynote, Numbers | The text, tables and speaker's notes. Pictures and charts inside are not read, and the AI is told so; to have them read, save the file as a PDF first |
 | Video | A picture a second, at most 300 for one video, each with its time. The sound is not read |
-| Text, CSV, code | As it is, also in Big5 and UTF-16 |
+| Text, CSV, HTML, email (`.eml`), subtitles, code | As it is, also in Big5 and UTF-16 |
 
 - **The browser reads the files.** None is stored on the app's server. Only the pictures and texts that were read are sent, through the app and 365, to OpenAI.
 - **What does not fit into one request goes in parts.** The AI takes notes on each part, and answers from the notes. After a failure, "Send" goes on with the parts that are missing; what was read is not paid for again.
 - **The AI knows a file by its number,** and by its name only when the user writes the name in the question, because the name is often a pupil's.
-- **A file that cannot be read** says why beside it, and the others are read. Old Office files (`.doc`, `.xls`, `.ppt`), files with a password and sound recordings are not supported. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
+- **A file that cannot be read** says why beside it, and the others are read. Not supported are files with a password, sound recordings, links to Google files (`.gdoc`, `.gsheet`, `.gslides`), and files of Word 95, PowerPoint 95, Excel 4 or older. Pages, Keynote and Numbers files are read from the versions of 2013 on; one without text gives only the picture of its first page, and an older one is read when it has a PDF preview inside. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
 - **Standalone:** the model has to understand pictures. `gpt-6-luna` does. If yours does not know `detail: original`, set `AI_PICTURE_DETAIL=high` in the environment.
 - **An app without AI** has this code too, but no browser gets it: with `usesAi` set to `false` the build leaves out what reads a PDF.
 
