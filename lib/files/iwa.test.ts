@@ -3,12 +3,13 @@ import { block, framed, iwa, joined, little } from './fixtures/iwa'
 import { objectsOf } from './iwa'
 import { FileProblem } from './types'
 
+const objectsIn = (...parts: Uint8Array[]) => objectsOf(parts, joined(parts).length)
 const text = (bytes: string) => Uint8Array.from(bytes, (c) => c.charCodeAt(0))
 const damaged = expect.objectContaining({ why: 'damaged' })
 
 describe('objectsOf', () => {
   it('gives the objects of all parts by their numbers, with the values, the texts and the messages in them', () => {
-    const objects = objectsOf([iwa([[1, 10_000, { 4: { 1: 300 } }]]), iwa([[300, 2001, { 1: 0, 3: ['水 ', 'water'], 9: { 1: [{ 1: 5 }, { 1: 70_000 }] } }]])])
+    const objects = objectsIn(iwa([[1, 10_000, { 4: { 1: 300 } }]]), iwa([[300, 2001, { 1: 0, 3: ['水 ', 'water'], 9: { 1: [{ 1: 5 }, { 1: 70_000 }] } }]]))
     expect([...objects.keys()]).toEqual([1, 300])
     expect(objects.get(1)!.type).toBe(10_000)
     expect(objects.get(1)!.message.references(4)).toEqual([300])
@@ -27,15 +28,15 @@ describe('objectsOf', () => {
       Uint8Array.of(((10 - 1) << 2) | 2), little(2, 2), // 10 bytes from 2 back
       Uint8Array.of(((4 - 4) << 2) | 1, 4), // 4 bytes from 4 back
     ])
-    expect(objectsOf([framed(packed)]).get(5)!.message.text(3)).toBe('ab'.repeat(8))
+    expect(objectsIn(framed(packed)).get(5)!.message.text(3)).toBe('ab'.repeat(8))
   })
 
   it('is too long for a browser when it has millions of values with nothing in them, each of two bytes', () => {
     const empty = new Uint8Array(12_000_000)
     for (let at = 0; at < empty.length; at += 2) empty[at] = 10 // field 1, and 0 bytes
-    const [{ message }] = objectsOf([iwa([[1, 1, { 2: empty }]])]).values()
+    const [{ message }] = objectsIn(iwa([[1, 1, { 2: empty }]])).values()
     expect(() => message.message(2)!.message(1)).toThrow(expect.objectContaining({ why: 'tooLong' }))
-    expect(() => objectsOf([block(new Uint8Array(6_000_000))])).toThrow(expect.objectContaining({ why: 'tooLong' }))
+    expect(() => objectsIn(block(new Uint8Array(6_000_000)))).toThrow(expect.objectContaining({ why: 'tooLong' }))
   })
 
   it('ends at a length, a place or a number that cannot be', () => {
@@ -51,7 +52,7 @@ describe('objectsOf', () => {
       'a number without an end': block(new Uint8Array(40).fill(0xff)),
       'a field of a kind that is not there': block(Uint8Array.of(1, 7)),
     }
-    for (const [what, part] of Object.entries(broken)) expect(() => objectsOf([part]), what).toThrow(FileProblem)
-    expect(() => objectsOf([whole.slice(0, -1)])).toThrow(damaged)
+    for (const [what, part] of Object.entries(broken)) expect(() => objectsIn(part), what).toThrow(FileProblem)
+    expect(() => objectsIn(whole.slice(0, -1))).toThrow(damaged)
   })
 })

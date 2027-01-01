@@ -1,4 +1,4 @@
-import { Allowance, MOST_UNPACKED_BYTES } from './allowance'
+import { Allowance, unpackedAllowance } from './allowance'
 import { Bytes } from './bytes'
 import { FileProblem } from './types'
 
@@ -13,15 +13,12 @@ const MOST_TIMES = 22
  */
 const MOST_VALUES = 2_000_000
 
-/** The objects in the `.iwa` parts of a file, by the numbers with which they name each other, in their order. Throws `FileProblem`. */
-export function objectsOf(parts: Uint8Array[]): Map<number, IwaObject> {
+/** The objects in the `.iwa` parts of a file of `size` bytes, by the numbers with which they name each other, in their order. Throws `FileProblem`. */
+export function objectsOf(parts: Uint8Array[], size: number): Map<number, IwaObject> {
   const objects = new Map<number, IwaObject>()
-  const values = new Allowance(MOST_VALUES, 'tooLong')
-  let left = MOST_UNPACKED_BYTES
+  const values = new Allowance(MOST_VALUES, 'tooLong'), bytes = unpackedAllowance(size)
   for (const part of parts) {
-    const all = unpacked(new Reader(new Bytes(part)), left)
-    left -= all.length
-    for (const reader = new Reader(new Bytes(all)); !reader.isAtEnd; ) {
+    for (const reader = new Reader(new Bytes(unpacked(new Reader(new Bytes(part)), bytes))); !reader.isAtEnd; ) {
       values.take(1)
       const head = new Message(reader.bytes(reader.number()), values)
       // More than one message only says what an older version of the program would not know.
@@ -135,16 +132,13 @@ class Reader {
 }
 
 /** An `.iwa` part is a row of blocks, each after a zero and its length, and packed in the way of Snappy without its usual frame. */
-function unpacked(reader: Reader, most: number): Uint8Array {
+function unpacked(reader: Reader, allowed: Allowance): Uint8Array {
   const blocks: Uint8Array[] = []
-  let length = 0
   while (!reader.isAtEnd) {
     if (reader.whole(1) !== 0) throw new FileProblem('damaged')
-    const block = unpackedBlock(new Reader(reader.bytes(reader.whole(3))))
-    blocks.push(block)
-    if ((length += block.length) > most) throw new FileProblem('tooLong')
+    blocks.push(unpackedBlock(new Reader(reader.bytes(reader.whole(3))), allowed))
   }
-  const all = new Uint8Array(length)
+  const all = new Uint8Array(blocks.reduce((sum, { length }) => sum + length, 0))
   let at = 0
   for (const block of blocks) {
     all.set(block, at)
@@ -153,9 +147,10 @@ function unpacked(reader: Reader, most: number): Uint8Array {
   return all
 }
 
-function unpackedBlock(reader: Reader): Uint8Array {
+function unpackedBlock(reader: Reader, allowed: Allowance): Uint8Array {
   const length = reader.number()
   if (length > reader.length * MOST_TIMES) throw new FileProblem('damaged')
+  allowed.take(length)
   const all = new Uint8Array(length)
   let at = 0
   while (!reader.isAtEnd) {

@@ -22,7 +22,7 @@ export function readIwork(file: Uint8Array): Reading {
   const parts = unzipped(file, (path) => /\.(iwa|iwph|iwpv2)$|(^|\/)Index\.zip$/.test(path))
   if (Object.keys(parts).some((path) => /\.iwp/.test(path))) throw new FileProblem('password')
   const index = Object.keys(parts).find((path) => path.endsWith('Index.zip'))
-  const objects = objectsOf(Object.values(index ? unzipped(parts[index], (path) => path.endsWith('.iwa')) : parts))
+  const objects = objectsOf(Object.values(index ? unzipped(parts[index], (path) => path.endsWith('.iwa'), file.length) : parts), file.length)
   const document = objects.get(DOCUMENT)
   const sectionsOf = document?.type === PAGES ? pagesSections : document?.message.references(1).length ? sheetSections : slideSections
   const unread = new Set<Unread>()

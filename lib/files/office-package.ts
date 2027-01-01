@@ -1,5 +1,5 @@
 import { strFromU8 } from 'fflate'
-import { Allowance, MOST_UNPACKED_BYTES } from './allowance'
+import { Allowance, mostUnpacked } from './allowance'
 import { tokensOf } from './xml'
 import { unzipped } from './zip'
 
@@ -24,7 +24,7 @@ const LOOK_BYTES = 100
 export function openOffice(file: Uint8Array): OfficePackage {
   const parts = unzipped(file, (path) => /\.(xml|rels)$/i.test(path))
   // A part is read once, or twice at the most. In a broken file a thousand slides may be the same one.
-  const allowed = new Allowance(2 * MOST_UNPACKED_BYTES)
+  const allowed = new Allowance(2 * mostUnpacked(file.length))
   const xml = (path: string) => {
     allowed.take(LOOK_BYTES + (parts[path]?.length ?? 0))
     return parts[path] ? strFromU8(parts[path]) : ''

@@ -1,5 +1,5 @@
 import { Inflate, strFromU8 } from 'fflate'
-import { Allowance, MOST_UNPACKED_BYTES } from './allowance'
+import { unpackedAllowance } from './allowance'
 import { Bytes } from './bytes'
 import { FileProblem } from './types'
 
@@ -17,13 +17,13 @@ const STEP_BYTES = 65_536
 
 type Part = { name: string; way: number; size: number; packed: number; at: number }
 
-/** The parts of a zip that `isWanted` asks for, unpacked. Throws `FileProblem`. */
-export function unzipped(file: Uint8Array, isWanted: (path: string) => boolean): Record<string, Uint8Array<ArrayBuffer>> {
+/** The parts of a zip that `isWanted` asks for, unpacked. `size` is that of the whole file when the zip lies in another one. Throws `FileProblem`. */
+export function unzipped(file: Uint8Array, isWanted: (path: string) => boolean, size = file.length): Record<string, Uint8Array<ArrayBuffer>> {
   const zip = new Bytes(file)
   const wanted = [...partsOf(zip)].filter(({ name }) => isWanted(name))
   // The list says how large each part will be, so nothing is unpacked of a file that is refused.
-  const allowed = new Allowance(MOST_UNPACKED_BYTES, 'tooLong')
-  for (const { packed, size } of wanted) allowed.take(Math.max(packed, size))
+  const allowed = unpackedAllowance(size)
+  for (const part of wanted) allowed.take(Math.max(part.packed, part.size))
   const parts: Record<string, Uint8Array<ArrayBuffer>> = Object.create(null)
   for (const part of wanted) parts[part.name] = unpacked(zip, part)
   return parts
