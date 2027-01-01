@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getSlug } from '@/lib/config'
+import { portalShelf } from '@/lib/portal-shelf'
+
+const PLACE = 'P8-XTrUQxJoLAJWhciCFu7'
+const LIST = `/api/store/v1/${getSlug()}`
+const WORK = `${LIST}/work`
+
+/** The portal. Each test says what it answers, one after the other. */
+const fetchMock = vi.fn<(address: string, options: RequestInit) => Promise<Response>>()
+const asked = () => fetchMock.mock.calls.map(([address, { method }]) => `${method} ${address}`)
+const sentWith = (call = 0) => new Headers(fetchMock.mock.calls[call][1].headers)
+
+const listed = (items: object[], itemBytes = 5_000_000) =>
+  Response.json({ keeps: true, usedBytes: 0, allowedBytes: 20_000_000, itemBytes, maxItems: 200, items })
+const item = (key: string) => ({ key, bytes: 6, contentType: 'text/plain', version: 'a', createdAt: '2027-01-01T00:00:00Z', updatedAt: '2027-01-01T00:00:00Z' })
+const bytes = (text: string, version: string) => new Response(new TextEncoder().encode(text), { headers: { 'x-365-version': version } })
+const stored = () => Response.json({ version: 'b', bytes: 6, usedBytes: 6 })
+const refused = (status: number, code: string, more: object = {}, headers: HeadersInit = {}) =>
+  Response.json({ error: { code, message: 'For the author.', ...more } }, { status, headers })
+
+function answers(...all: Response[]) {
+  for (const answer of all) fetchMock.mockResolvedValueOnce(answer)
+}
+
+/** The shelf of a page under the portal. */
+function opened() {
+  const shelf = portalShelf(PLACE)
+  if (!shelf) throw new Error('This copy has no portal')
+  return shelf
+}
+
+beforeEach(() => {
+  fetchMock.mockReset().mockRejectedValue(new Error('asked once more than the test expects'))
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubEnv('NEXT_PUBLIC_BASE_PATH', `/${getSlug()}`)
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('portalShelf', () => {
+  it('asks the list first, and for the work only when there is some', async () => {
+    answers(Response.json({ keeps: false }), listed([]), listed([item('another')]), listed([item('work')]), bytes('a goal', 'b'))
+    const shelf = opened()
+    expect(await shelf.look()).toBe('off')
+    expect(await shelf.look()).toBeNull()
+    expect(await shelf.look()).toBeNull()
+    expect(await shelf.look(), 'with the version that came with the text').toEqual({ text: 'a goal', mark: 'b' })
+    expect(asked()).toEqual([`GET ${LIST}`, `GET ${LIST}`, `GET ${LIST}`, `GET ${LIST}`, `GET ${WORK}`])
+    for (const call of [0, 4]) expect(sentWith(call).get('x-365-place')).toBe(PLACE)
+  })
+
+  it('finds nothing when the work is deleted between the list and the reading', async () => {
+    answers(listed([item('work')]), refused(404, 'not_found'))
+    expect(await opened().look()).toBeNull()
+  })
+
+  it('sends the place, its version and the one that it replaces, and says false for changed', async () => {
+    answers(stored(), stored(), refused(409, 'changed', { version: 'c' }))
+    const shelf = opened()
+    expect(await shelf.replace(null, { text: '目標', mark: 'a' })).toBe(true)
+    expect(await shelf.replace('a', { text: 'a goal', mark: 'b' })).toBe(true)
+    expect(await shelf.replace('a', { text: 'a goal', mark: 'd' })).toBe(false)
+    expect(asked()).toEqual([`PUT ${WORK}`, `PUT ${WORK}`, `PUT ${WORK}`])
+    const names = [0, 1, 2].map((call) => ['x-365-place', 'x-365-version', 'x-365-over'].map((name) => sentWith(call).get(name)))
+    expect(names).toEqual([[PLACE, 'a', 'none'], [PLACE, 'b', 'a'], [PLACE, 'd', 'a']])
+    expect(await new Response(fetchMock.mock.calls[0][1].body).text()).toBe('目標')
+  })
+
+  it('a refusal is no "something else is there"', async () => {
+    const shelf = opened()
+    for (const [status, code] of [[409, 'allowance_full'], [409, 'too_many_items'], [403, 'app_keeps_nothing'], [503, 'store_full'], [503, 'store_unavailable']] as const) {
+      answers(refused(status, code))
+      await expect(shelf.replace('a', { text: 'a goal', mark: 'b' }), code).rejects.toThrow()
+    }
+    answers(new Response('<html>', { status: 502 }), refused(503, 'store_unavailable'))
+    await expect(shelf.look()).rejects.toThrow()
+    await expect(shelf.look()).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(7)
+  })
+
+  it('does not send what is larger than the portal takes', async () => {
+    answers(listed([], 6), stored())
+    const shelf = opened()
+    await shelf.look()
+    await expect(shelf.replace(null, { text: '目標!', mark: 'a' }), '7 bytes in 3 letters').rejects.toThrow()
+    expect(asked()).toEqual([`GET ${LIST}`])
+    expect(await shelf.replace(null, { text: '目標', mark: 'a' })).toBe(true)
+  })
+
+  it('learns from a refusal what is too large when the list did not say it, and sends less again', async () => {
+    answers(refused(413, 'item_too_large'), stored())
+    const shelf = opened()
+    for (const text of ['a goal', 'a goal', 'a goal and more']) await expect(shelf.replace(null, { text, mark: 'a' })).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await shelf.replace(null, { text: 'a', mark: 'a' })).toBe(true)
+  })
+
+  it('lets a small writing go on after the page is closed, and not a large one, which a browser refuses then', async () => {
+    answers(stored(), stored())
+    const shelf = opened()
+    await shelf.replace(null, { text: 'a'.repeat(59_999), mark: 'a' })
+    await shelf.replace('a', { text: 'a'.repeat(60_000), mark: 'b' })
+    expect(fetchMock.mock.calls.map(([, { keepalive }]) => keepalive)).toEqual([true, false])
+  })
+
+  it('gives back every letter that it got, also the mark with which a table for Excel begins', async () => {
+    answers(stored())
+    const shelf = opened(), text = '\uFEFF目標,完成\r\n'
+    await shelf.replace(null, { text, mark: 'a' })
+    answers(listed([item('work')]), new Response(fetchMock.mock.calls[0][1].body, { headers: { 'x-365-version': 'a' } }))
+    expect(await shelf.look()).toEqual({ text, mark: 'a' })
+  })
+
+  it('deletes the one item, and never asks for everything to be deleted', async () => {
+    answers(new Response(null, { status: 204 }))
+    await opened().clear()
+    expect(asked()).toEqual([`DELETE ${WORK}`])
+    expect(sentWith().get('x-365-place')).toBe(PLACE)
+  })
+
+  it.each([[401, 'unauthenticated'], [409, 'other_account']])('asks no more after %i %s, until the page is loaded anew', async (status, code) => {
+    answers(refused(status, code))
+    const shelf = opened()
+    await expect(shelf.replace('a', { text: 'a goal', mark: 'b' })).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(86_400_000)
+    await expect(shelf.replace('a', { text: 'a goal', mark: 'b' })).rejects.toThrow()
+    await expect(shelf.look()).rejects.toThrow()
+    await expect(shelf.clear()).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    answers(listed([]))
+    expect(await opened().look(), 'a new page').toBeNull()
+  })
+
+  it('asks no sooner again than the portal says', async () => {
+    answers(new Response('{"error":{"code":"rate_limited"}}', { status: 429, headers: { 'retry-after': '60' } }), stored())
+    const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
+    await expect(write()).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(59_999)
+    await expect(write()).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await write()).toBe(true)
+  })
+
+  it('says nothing of the user in an error: no work, no place and no version', async () => {
+    answers(refused(409, 'allowance_full'), refused(401, 'unauthenticated'))
+    const shelf = opened(), errors: unknown[] = []
+    for (let n = 0; n < 3; n++) await shelf.replace('its-over', { text: 'its text', mark: 'its-mark' }).catch((e: unknown) => errors.push(e))
+    expect(errors).toHaveLength(3)
+    expect(errors.map(String).join()).not.toMatch(new RegExp(`its|${PLACE}`))
+  })
+
+  it('is nothing in a copy on its own, which never asks', () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_PATH', '')
+    expect(portalShelf(PLACE)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

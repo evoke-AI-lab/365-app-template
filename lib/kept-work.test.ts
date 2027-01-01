@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { keepWork, type Kept, type KeptState, type Shelf } from '@/lib/kept-work'
+import { browserShelf, keepWork, whichWork, type Account, type Kept, type KeptState, type Shelf, type Which } from '@/lib/kept-work'
 
 /** A user's place in one browser. Two pages with the same one are two tabs. `broken`: the browser takes nothing. `busy`: not before this. */
 function shelf() {
@@ -18,34 +18,73 @@ function shelf() {
       return true
     },
     async clear() { await use(); it.there = null },
+    async noteSent(mark, sent) { await use(); if (it.there?.mark === mark) it.there = { ...it.there, sent } },
+  }
+  return Object.assign(it, its)
+}
+
+/**
+ * A user's 365 account, which every device of theirs reaches. `refuses`: it is full, or the sign-in has ended. `isOff`: the app does
+ * not have the tick. `losesAnswers`: it stores, and the page never hears of it. `busy`: no answer before this.
+ */
+function account() {
+  const it = { there: null as Kept | null, writes: 0, refuses: false, isOff: false, losesAnswers: false, busy: Promise.resolve() }
+  async function use() {
+    await it.busy
+    if (it.refuses) throw new Error('allowance_full')
+  }
+  const its: Account = {
+    async look() { await use(); return it.isOff ? 'off' : it.there },
+    async replace(over, { text, mark }) {
+      await use()
+      if (it.isOff || mark === over) throw new Error(it.isOff ? 'app_keeps_nothing' : 'invalid_request')
+      if (it.there?.mark !== mark) {
+        if ((it.there?.mark ?? null) !== over) return false
+        it.there = { text, mark }
+        it.writes++
+      }
+      if (it.losesAnswers) throw new Error('no answer')
+      return true
+    },
+    async clear() { await use(); it.there = null },
   }
   return Object.assign(it, its)
 }
 
 /** A page, and the user who writes on it. */
-function page(on: Shelf) {
-  let text = ''
+function page(on: Shelf, at365?: Account) {
+  let text = '', hasBegun = false
   const states: KeptState[] = []
-  const work = keepWork(on, () => text, (state) => states.push(state))
-  return { work, states, text: () => text, write(now: string) { text = now; work.change() }, show(kept: string) { text = kept; return true } }
+  const work = keepWork(on, () => text, (state) => states.push(state), at365)
+  return {
+    work, states, text: () => text,
+    write(now: string) { text = now; hasBegun = true; work.change() },
+    show(kept: string, chosen?: boolean) { if (hasBegun && !chosen) return false; text = kept; return true },
+  }
 }
 
 /** The page is opened, and shows what was kept. */
-async function opened(on: Shelf) {
-  const tab = page(on)
+async function opened(on: Shelf, at365?: Account) {
+  const tab = page(on, at365)
   await tab.work.open(tab.show)
+  await settled()
   return tab
 }
 
 /** A page of a user who already keeps this work. */
-async function keeping(on: Shelf, text: string) {
-  const tab = await opened(on)
+async function keeping(on: Shelf, text: string, at365?: Account) {
+  const tab = await opened(on, at365)
   tab.write(text)
   await tab.work.turnOn()
+  await settled()
   return tab
 }
 
 const pause = () => vi.advanceTimersByTimeAsync(1000)
+/** Everything that waits for an answer, and for no clock, is done. */
+const settled = () => vi.advanceTimersByTimeAsync(0)
+/** The browser has the last change, and half a minute later the account. */
+const halfAMinute = () => vi.advanceTimersByTimeAsync(31_000)
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => {
@@ -188,5 +227,380 @@ describe('keepWork', () => {
     write('today')
     await pause()
     expect([browser.there?.text, work.state()]).toEqual(['yesterday', 'elsewhere'])
+  })
+})
+
+describe('whichWork', () => {
+  it.each<[Omit<Kept, 'text'> | null, string | null, Which]>([
+    [null, null, 'nothing'], [null, 'a', 'account'],
+    [{ mark: 'a' }, null, 'here'], [{ mark: 'a' }, 'a', 'same'], [{ mark: 'a' }, 'b', 'two'],
+    [{ mark: 'a', sent: null }, null, 'send'], [{ mark: 'a', sent: null }, 'a', 'same'], [{ mark: 'a', sent: null }, 'b', 'two'],
+    [{ mark: 'b', sent: 'a' }, null, 'gone'], [{ mark: 'b', sent: 'a' }, 'b', 'same'], [{ mark: 'b', sent: 'a' }, 'a', 'send'],
+    [{ mark: 'a', sent: 'a' }, 'b', 'take'], [{ mark: 'b', sent: 'a' }, 'c', 'two'],
+  ])('here %j, in the account %j: %s', (here, there, which) => {
+    expect(whichWork(here && { text: '', ...here }, there === null ? null : { text: '', mark: there })).toBe(which)
+  })
+})
+
+describe('keepWork with the user\'s 365 account', () => {
+  it('says kept after a second and both after the account has it, and writes there once in 30 seconds', async () => {
+    const browser = shelf(), at365 = account(), { work, write, states } = await keeping(browser, 'a goal', at365)
+    expect(states).toEqual(['off', 'saving', 'kept', 'both']) // off again, because the button is another once the account has answered
+    expect([at365.there, at365.writes]).toEqual([{ text: 'a goal', mark: browser.there?.mark }, 1])
+    for (const text of ['r', 're', 'read']) { write(text); await pause() }
+    expect([browser.there?.text, work.state(), at365.writes]).toEqual(['read', 'kept', 1])
+    await halfAMinute()
+    expect([at365.there?.text, work.state(), at365.writes]).toEqual(['read', 'both', 2])
+    await halfAMinute()
+    expect(at365.writes, 'without a change').toBe(2)
+  })
+
+  it('a second device shows the work, leaves no copy in its browser, and writes to the account', async () => {
+    const at365 = account(), home = shelf()
+    await keeping(shelf(), 'at school', at365)
+    const { work, write, text } = await opened(home, at365)
+    expect([text(), work.state(), work.button()]).toEqual(['at school', 'account', 'forgetAccount'])
+    write('at home')
+    expect(work.state()).toBe('saving')
+    await halfAMinute()
+    expect([at365.there?.text, work.state()]).toEqual(['at home', 'account'])
+    expect([home.there, home.writes]).toEqual([null, 0])
+  })
+
+  it('work that was kept on this device only is not sent when the app begins to keep work at 365', async () => {
+    const browser = shelf(), at365 = account()
+    await keeping(browser, 'mine')
+    const { work, write } = await opened(browser, at365)
+    write('still mine')
+    await halfAMinute()
+    expect([browser.there?.text, work.state(), work.button(), at365.writes]).toEqual(['still mine', 'kept', 'forget', 0])
+  })
+
+  it('a yes to keeping it on this device is none to the account, also when that answers between the question and the yes', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365)
+    write('mine')
+    expect(work.button()).toBe('keepBoth')
+    await work.turnOn('keep')
+    await halfAMinute()
+    expect([browser.there?.text, work.state(), at365.writes]).toEqual(['mine', 'kept', 0])
+  })
+
+  /** At school the last change did not reach the account any more, and at home the user went on with what was there. */
+  async function twoDevices() {
+    const at365 = account(), school = shelf(), monday = await keeping(school, 'start', at365)
+    at365.refuses = true
+    monday.write('at school')
+    await halfAMinute()
+    at365.refuses = false
+    const home = await opened(shelf(), at365)
+    home.write('at home')
+    await halfAMinute()
+    return { at365, school, tab: await opened(school, at365) }
+  }
+
+  it.each([['here', 'at school, later'], ['account', 'at home']] as const)(
+    'two devices: nothing is sent until the visitor chooses, and either choice leaves both places the same (%s)',
+    async (choice, chosen) => {
+      const { at365, school, tab } = await twoDevices()
+      expect([tab.text(), tab.work.state()]).toEqual(['at school', 'two'])
+      tab.write('at school, later')
+      await halfAMinute()
+      expect([school.there?.text, at365.there?.text, tab.work.state()]).toEqual(['at school, later', 'at home', 'two'])
+      await tab.work.choose(choice)
+      expect([tab.text(), school.there?.text, at365.there?.text, tab.work.state()]).toEqual([chosen, chosen, chosen, 'both'])
+      expect(school.there).toMatchObject({ mark: at365.there?.mark, sent: at365.there?.mark })
+      tab.write('and on')
+      await halfAMinute()
+      expect([at365.there?.text, tab.work.state()]).toEqual(['and on', 'both'])
+    },
+  )
+
+  it('a choice that the account does not hear changes nothing, and can be made again', async () => {
+    const { at365, school, tab } = await twoDevices()
+    at365.refuses = true
+    for (const choice of ['here', 'account'] as const) {
+      await tab.work.choose(choice)
+      expect([tab.text(), school.there?.text, at365.there?.text, tab.work.state()], choice).toEqual(['at school', 'at school', 'at home', 'two'])
+    }
+  })
+
+  it('the other device went on, and nothing was changed here: the next visit shows that, and keeps it here too', async () => {
+    const at365 = account(), school = shelf()
+    await keeping(school, 'start', at365)
+    const home = await opened(shelf(), at365)
+    home.write('at home')
+    await halfAMinute()
+    const { work, text } = await opened(school, at365)
+    expect([text(), school.there?.text, work.state()]).toEqual(['at home', 'at home', 'both'])
+  })
+
+  it('an answer that was lost is no quarrel: the next visit knows its own work', async () => {
+    const browser = shelf(), at365 = account()
+    at365.losesAnswers = true
+    const first = await keeping(browser, 'a goal', at365)
+    expect([first.work.state(), at365.there?.text]).toEqual(['kept', 'a goal'])
+    at365.losesAnswers = false
+    const next = await opened(browser, at365)
+    expect([next.work.state(), at365.writes, browser.there?.sent]).toEqual(['both', 1, at365.there?.mark])
+  })
+
+  it('nor is it one for the page that goes on, however many answers were lost', async () => {
+    const at365 = account(), browser = shelf(), device = shelf()
+    at365.losesAnswers = true
+    const { work, write } = await keeping(browser, 'one', at365) // stored
+    at365.refuses = true
+    write('two')
+    await halfAMinute() // not stored
+    Object.assign(at365, { refuses: false, losesAnswers: false })
+    write('three')
+    await halfAMinute()
+    expect([at365.there?.text, work.state()]).toEqual(['three', 'both'])
+
+    const second = await opened(device, at365)
+    at365.losesAnswers = true
+    second.write('four')
+    await halfAMinute()
+    expect(second.work.state(), 'there is no copy here').toBe('failed')
+    at365.losesAnswers = false
+    second.write('five')
+    await halfAMinute()
+    expect([at365.there?.text, second.work.state()]).toEqual(['five', 'account'])
+  })
+
+  it.each([{ refuses: true }, { isOff: true }])('the account refuses, or the tick is gone: kept, and nothing is lost (%j)', async (trouble) => {
+    const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365)
+    Object.assign(at365, trouble)
+    write('read more')
+    await halfAMinute()
+    expect([browser.there?.text, work.state()]).toEqual(['read more', 'kept'])
+    const next = await opened(browser, at365)
+    expect([next.text(), next.work.state(), next.work.button()]).toEqual(['read more', 'kept', 'forget'])
+    Object.assign(at365, { refuses: false, isOff: false })
+    const later = await opened(browser, at365)
+    expect([later.text(), at365.there?.text, later.work.state()]).toEqual(['read more', 'read more', 'both'])
+  })
+
+  it('without an answer in 3 seconds the page shows what is here, and the next change tries again', async () => {
+    const browser = shelf(), at365 = account()
+    await keeping(browser, 'a goal', at365)
+    at365.busy = new Promise(() => {})
+    const { work, show, text, write } = page(browser, at365)
+    void work.open(show)
+    await vi.advanceTimersByTimeAsync(2999)
+    expect([text(), work.state()]).toEqual(['', 'off'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([text(), work.state()]).toEqual(['a goal', 'kept'])
+    at365.busy = Promise.resolve()
+    write('read more')
+    await halfAMinute()
+    expect([at365.there?.text, work.state()]).toEqual(['read more', 'both'])
+  })
+
+  it('the account is no reason to wait: this browser has each change after a second, also while nothing comes back from there', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365)
+    at365.busy = new Promise(() => {})
+    write('one')
+    await halfAMinute()
+    write('two')
+    await pause()
+    expect([browser.there?.text, work.state()]).toEqual(['two', 'kept'])
+  })
+
+  it('a page that is hidden writes to the account without the pause, also when there is no copy here', async () => {
+    const screen = Object.assign(new EventTarget(), { hidden: true })
+    vi.stubGlobal('document', screen)
+    const browser = shelf(), at365 = account(), first = await keeping(browser, 'start', at365)
+    first.write('from the first')
+    screen.dispatchEvent(new Event('visibilitychange'))
+    await settled()
+    expect([browser.there?.text, at365.there?.text]).toEqual(['from the first', 'from the first'])
+    const second = await opened(shelf(), at365)
+    second.write('from the second')
+    screen.dispatchEvent(new Event('visibilitychange'))
+    await settled()
+    expect(at365.there?.text).toBe('from the second')
+  })
+
+  it('removing from this device leaves the account\'s, and deleting there is a second step', async () => {
+    const browser = shelf(), at365 = account(), { work, text } = await keeping(browser, 'a goal', at365)
+    expect([work.state(), work.button()]).toEqual(['both', 'forgetHere'])
+    await work.turnOff()
+    expect([browser.there, at365.there?.text, work.state(), work.button()]).toEqual([null, 'a goal', 'account', 'forgetAccount'])
+    await work.turnOff()
+    expect([browser.there, at365.there, work.state(), work.button()]).toEqual([null, null, 'off', 'keepBoth'])
+    expect(text()).toBe('a goal')
+  })
+
+  it('pressed twice, the button removes the copy on this device and not the account\'s as well', async () => {
+    const browser = shelf(), at365 = account(), { work } = await keeping(browser, 'a goal', at365)
+    await Promise.all([work.turnOff(), work.turnOff()])
+    expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal', 'account'])
+  })
+
+  it('the account gets the last change before the copy on this device goes', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365)
+    write('the last words')
+    await work.turnOff()
+    expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'the last words', 'account'])
+  })
+
+  it.each<[string, (at365: ReturnType<typeof account>) => void, KeptState]>([
+    ['does not answer', (at365) => { at365.refuses = true }, 'kept'],
+    ['has the work of another device', (at365) => { at365.there = { text: 'at home', mark: 'home' } }, 'two'],
+    ['has another text under the same version', (at365) => { at365.there = { text: 'not this', mark: at365.there!.mark } }, 'two'],
+    ['has nothing any more', (at365) => { at365.there = null }, 'kept'],
+  ])('the copy on this device stays when the account %s', async (_, happen, state) => {
+    const browser = shelf(), at365 = account(), { work } = await keeping(browser, 'a goal', at365)
+    happen(at365)
+    await work.turnOff()
+    expect([browser.there?.text, work.state()]).toEqual(['a goal', state])
+    // What is left is this device's own copy. The button says so now, and deletes it whatever becomes of the account.
+    expect(work.button()).toBe('forget')
+    await work.turnOff()
+    expect([browser.there, work.state()]).toEqual([null, 'off'])
+  })
+
+  it('work that the account has under the same version with another text can still be put there', async () => {
+    const browser = shelf(), at365 = account(), { work } = await keeping(browser, 'a goal', at365)
+    at365.there = { text: 'not this', mark: at365.there!.mark }
+    await work.turnOff()
+    await work.choose('here')
+    expect([browser.there?.text, at365.there.text, work.state()]).toEqual(['a goal', 'a goal', 'both'])
+  })
+
+  it('says that the work is still in the account when it could not be deleted there', async () => {
+    const at365 = account()
+    await keeping(shelf(), 'a goal', at365)
+    const { work } = await opened(shelf(), at365)
+    at365.refuses = true
+    await work.turnOff()
+    expect([at365.there?.text, work.state(), work.button()]).toEqual(['a goal', 'account', 'forgetAccount'])
+  })
+
+  it('work that was deleted at 365 stays on this device, and is not sent again by itself', async () => {
+    const browser = shelf(), at365 = account(), open = await keeping(browser, 'a goal', at365), device = await opened(shelf(), at365)
+    at365.there = null
+    open.write('more')
+    device.write('more')
+    await halfAMinute()
+    expect([at365.there, browser.there?.text, open.work.state(), device.work.state()]).toEqual([null, 'more', 'kept', 'off'])
+    const next = await opened(browser, at365)
+    next.write('and more')
+    await halfAMinute()
+    expect([at365.there, browser.there?.text, next.work.state(), next.work.button()]).toEqual([null, 'and more', 'kept', 'forget'])
+  })
+
+  it('two tabs with an account: the second says elsewhere, and sends nothing', async () => {
+    const browser = shelf(), at365 = account()
+    await keeping(browser, 'start', at365)
+    const one = await opened(browser, at365), two = await opened(browser, at365)
+    one.write('from tab one')
+    await pause()
+    two.write('from tab two')
+    await halfAMinute()
+    expect([browser.there?.text, at365.there?.text, at365.writes]).toEqual(['from tab one', 'from tab one', 2])
+    expect([one.work.state(), two.work.state()]).toEqual(['both', 'elsewhere'])
+  })
+
+  it('a user who began before the account\'s work arrived chooses, and keeps nothing on this device by it', async () => {
+    const browser = shelf(), at365 = account()
+    await keeping(shelf(), 'yesterday', at365)
+    const { work, write, show, text } = page(browser, at365)
+    write('today')
+    await work.open(show)
+    await halfAMinute()
+    expect([text(), at365.there?.text, work.state()]).toEqual(['today', 'yesterday', 'two'])
+    await work.choose('here')
+    expect([at365.there?.text, work.state(), browser.there]).toEqual(['today', 'account', null])
+  })
+
+  it('leaves alone what the app cannot read in the account, until the user deletes it', async () => {
+    const at365 = account(), notThisVersion = () => { throw new Error('Not this version') }
+    await keeping(shelf(), 'from a later version', at365)
+    const { work, write } = page(shelf(), at365)
+    await work.open(notThisVersion)
+    write('new work')
+    await halfAMinute()
+    expect([at365.there?.text, work.state(), work.button()]).toEqual(['from a later version', 'unreadable', 'forgetAccount'])
+    await work.turnOff()
+    expect([at365.there, work.state()]).toEqual([null, 'off'])
+  })
+
+  it('shows the work of this device when another one has sent what this version of the app cannot read', async () => {
+    const browser = shelf(), at365 = account()
+    await keeping(browser, 'old form', at365)
+    at365.there = { text: 'new form', mark: 'later' }
+    const { work, show, text } = page(browser, at365)
+    const read = (kept: string, chosen?: boolean) => { if (kept === 'new form') throw new Error('Not this version'); return show(kept, chosen) }
+    await work.open(read)
+    await work.choose('account')
+    expect([text(), browser.there?.text, at365.there.text, work.state()]).toEqual(['old form', 'old form', 'new form', 'two'])
+  })
+
+  it('names every writing as the portal wants a version: 1 to 64 letters, digits, dots, lines and hyphens, and not "none"', async () => {
+    for (const number of [0, 5e-324, 1e-7, 1 / 3, 1 - 2 ** -53]) {
+      vi.spyOn(Math, 'random').mockReturnValueOnce(number)
+      const browser = shelf()
+      await keeping(browser, 'a goal')
+      expect(browser.there?.mark).toMatch(/^(?!none$)[A-Za-z0-9._-]{1,64}$/)
+    }
+  })
+})
+
+/** As much of a browser's IndexedDB as the shelf uses. There is none in Node. */
+function database() {
+  const rows = new Map<string, unknown>()
+  const answered = <T>(result: T) => {
+    const asked = { result, onsuccess: () => {} }
+    queueMicrotask(() => asked.onsuccess())
+    return asked
+  }
+  const objectStore = () => ({
+    get: (key: string[]) => answered(rows.get(key.join())),
+    put: (value: unknown, key: string[]) => void rows.set(key.join(), value),
+    delete: (key: string[]) => void rows.delete(key.join()),
+  })
+  const transaction = () => {
+    const turn = { objectStore, oncomplete: () => {} }
+    setTimeout(() => turn.oncomplete())
+    return turn
+  }
+  return { rows, open: () => answered({ transaction, close: () => {} }) }
+}
+
+describe('browserShelf', () => {
+  /** Waits for the browser, whose clock stands still here. */
+  async function done<T>(work: Promise<T>): Promise<T> {
+    await vi.advanceTimersByTimeAsync(10)
+    return work
+  }
+
+  it('keeps beside the work what the account had last, and tells "nothing yet" from "not to be sent"', async () => {
+    vi.stubGlobal('indexedDB', database())
+    const browser = browserShelf('place')
+    expect(await done(browser.read())).toBeNull()
+    for (const [over, mark, sent] of [[null, 'a', null], ['a', 'b', 'a'], ['b', 'c', undefined]] as const) {
+      expect(await done(browser.replace(over, { text: 'a goal', mark, sent }))).toBe(true)
+      expect(await done(browser.read())).toEqual({ text: 'a goal', mark, sent })
+    }
+    await done(browser.noteSent('c', 'c'))
+    expect((await done(browser.read()))?.sent).toBe('c')
+    await done(browser.noteSent('another tab\'s', undefined))
+    expect((await done(browser.read()))?.sent, 'of a mark that is not there').toBe('c')
+    await done(browser.noteSent('c', undefined))
+    expect(await done(browser.read())).toEqual({ text: 'a goal', mark: 'c' })
+  })
+
+  it('leaves nothing behind when it is cleared, and reads what an earlier version of the app kept as work of this device only', async () => {
+    const its = database()
+    vi.stubGlobal('indexedDB', its)
+    const browser = browserShelf('place')
+    await done(browser.replace(null, { text: 'a goal', mark: 'a', sent: 'a' }))
+    await done(browser.clear())
+    expect([...its.rows]).toEqual([])
+    its.rows.set('place,mark', 'a').set('place,text', 'a goal')
+    const before = await done(browser.read())
+    expect(before).toEqual({ text: 'a goal', mark: 'a' })
+    expect(whichWork(before, null)).toBe('here')
   })
 })
