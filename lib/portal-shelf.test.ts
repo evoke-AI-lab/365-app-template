@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSlug } from '@/lib/config'
+import { keepWork, type Kept, type Shelf } from '@/lib/kept-work'
 import { portalShelf } from '@/lib/portal-shelf'
 
 const PLACE = 'P8-XTrUQxJoLAJWhciCFu7'
@@ -173,5 +174,67 @@ describe('portalShelf', () => {
     vi.stubEnv('NEXT_PUBLIC_BASE_PATH', '')
     expect(portalShelf(PLACE)).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('the calls that a page makes', () => {
+  /** What the portal keeps of this user, and answers from that. */
+  function portal(there: { text: string; version: string } | null) {
+    const it = { there }
+    fetchMock.mockImplementation(async (address, { method, headers, body }) => {
+      const its = new Headers(headers), version = it.there?.version ?? null
+      if (address === LIST) return listed(version === null ? [] : [{ ...item('work'), version }])
+      if (method !== 'PUT') return it.there ? bytes(it.there.text, it.there.version) : refused(404, 'not_found')
+      if (its.get('x-365-over') !== (version ?? 'none')) return refused(409, 'changed', { version })
+      it.there = { text: await new Response(body).text(), version: its.get('x-365-version') ?? '' }
+      return stored()
+    })
+    return it
+  }
+
+  /** A page that is open, in a browser with this work. No other tab is there. */
+  async function page(here: Kept | null) {
+    let text = ''
+    const browser: Shelf = {
+      read: async () => here,
+      replace: async (_, kept) => { here = kept; return true },
+      clear: async () => { here = null },
+      noteSent: async (_, sent) => { here = here && { ...here, sent } },
+    }
+    const work = keepWork(browser, () => text, () => {}, opened())
+    await work.open((kept) => { text = kept; return true })
+    await vi.advanceTimersByTimeAsync(0)
+    return { work, text: () => text, write(now: string) { text = now; work.change() } }
+  }
+  const both = { text: 'a goal', mark: 'a', sent: 'a' }
+
+  it('asks once at the opening when both places have the same', async () => {
+    portal({ text: 'a goal', version: 'a' })
+    const { work, text } = await page(both)
+    expect([text(), work.state(), asked()]).toEqual(['a goal', 'both', [`GET ${LIST}`]])
+  })
+
+  it.each([['nothing', null, 'account'], ['what was sent last', both, 'both']] as const)(
+    'gets the work of another device, when this browser has %s', async (_, here, state) => {
+      portal({ text: 'at home', version: 'home' })
+      const { work, text } = await page(here)
+      expect([text(), work.state(), asked()]).toEqual(['at home', state, [`GET ${LIST}`, `GET ${WORK}`]])
+    },
+  )
+
+  it('knows from the refusal of a writing what is there, and does not ask again', async () => {
+    const at365 = portal({ text: 'a goal', version: 'a' }), { work, write } = await page(both)
+    at365.there = { text: 'at home', version: 'home' }
+    write('a goal, and more')
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect([work.state(), asked()]).toEqual(['two', [`GET ${LIST}`, `PUT ${WORK}`]])
+  })
+
+  it('reads the work back before the copy on this device goes, and no more than that', async () => {
+    portal({ text: 'a goal', version: 'a' })
+    const { work } = await page(both)
+    fetchMock.mockClear()
+    await work.turnOff('forgetHere')
+    expect([work.state(), asked()]).toEqual(['account', [`GET ${WORK}`]])
   })
 })
