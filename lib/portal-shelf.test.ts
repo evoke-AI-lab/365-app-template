@@ -147,6 +147,20 @@ describe('portalShelf', () => {
     expect(await write()).toBe(true)
   })
 
+  it('still reads and deletes while the portal takes no writings, and a refusal of these does not shorten that', async () => {
+    answers(
+      new Response('{"error":{"code":"rate_limited"}}', { status: 429, headers: { 'retry-after': '86400' } }),
+      listed([item('work')]), bytes('a goal', 'a'), refused(503, 'store_unavailable'), new Response(null, { status: 204 }),
+    )
+    const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
+    await expect(write()).rejects.toThrow()
+    expect(await shelf.look()).toEqual({ text: 'a goal', mark: 'a' })
+    await expect(shelf.clear()).rejects.toThrow()
+    await expect(write()).rejects.toThrow()
+    await shelf.clear()
+    expect(asked()).toEqual([`PUT ${WORK}`, `GET ${LIST}`, `GET ${WORK}`, `DELETE ${WORK}`, `DELETE ${WORK}`])
+  })
+
   it('says nothing of the user in an error: no work, no place and no version', async () => {
     answers(refused(409, 'allowance_full'), refused(401, 'unauthenticated'))
     const shelf = opened(), errors: unknown[] = []
