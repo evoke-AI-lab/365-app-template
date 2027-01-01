@@ -10,17 +10,17 @@ const u16 = (...values: number[]) => values.flatMap((v) => [v & 0xff, (v >> 8) &
 const u32 = (...values: number[]) => values.flatMap((v) => u16(v, v >>> 16))
 const f64 = (value: number) => [...new Uint8Array(new Float64Array([value]).buffer)]
 const narrow = (text: string) => [...text].map((c) => c.charCodeAt(0))
-const wide = (text: string) => [...text].flatMap((c) => u16(c.charCodeAt(0)))
+const wide = (text: string) => text.split('').flatMap((c) => u16(c.charCodeAt(0)))
 const record = (kind: number, ...data: number[]) => [...u16(kind, data.length), ...data]
 const END = record(0x0a)
 
-/** The smallest workbook of one sheet: what is said for all sheets, and the cells. `name` comes with its length and marks. */
-function book(all: number[], cells: number[], { version = 0x0600, name = [2, 0, ...narrow('S1')] } = {}) {
+/** The smallest workbook of one sheet: what is said for all sheets, and the cells. `name` comes with its length and marks, and `after` stands behind all. */
+function book(all: number[], cells: number[], { version = 0x0600, name = [2, 0, ...narrow('S1')], kind = 0, after = [] as number[] } = {}) {
   const begin = record(0x0809, ...u16(version, 5, 0, 0))
-  const sheet = (at: number) => record(0x0085, ...u32(at), 0, 0, ...name)
+  const sheet = (at: number) => record(0x0085, ...u32(at), 0, kind, ...name)
   const before = [...begin, ...all]
   const at = before.length + sheet(0).length + END.length
-  return compound({ [version === 0x0600 ? 'Workbook' : 'Book']: Uint8Array.from([...before, ...sheet(at), ...END, ...record(0x0809, ...u16(version, 0x10, 0, 0)), ...cells, ...END]) })
+  return compound({ [version === 0x0600 ? 'Workbook' : 'Book']: Uint8Array.from([...before, ...sheet(at), ...END, ...record(0x0809, ...u16(version, 0x10, 0, 0)), ...cells, ...END, ...after]) })
 }
 
 describe('an old Excel file', () => {
@@ -48,6 +48,18 @@ describe('an old Excel file', () => {
     const strings = [...record(0xfc, ...first), ...record(0x3c, ...second), ...record(0x3c, ...third), ...record(0x3c, 7, 7, ...u16(2), 0, ...narrow('ok'), ...u16(0), 0)]
     const cell = (row: number, n: number) => record(0xfd, ...u16(row, 0, 0), ...u32(n))
     expect(textOf(book(strings, [...cell(0, 0), ...cell(1, 1), ...cell(2, 2), ...cell(3, 99)]))).toEqual([['sheet "S1"', ['\tA', '1\tab中文cd', '2\tok']]])
+  })
+
+  it('has a character of two halves whole that is cut between two records', () => {
+    const face = wide('😀')
+    const strings = [...record(0xfc, ...u32(1, 1), ...u16(5), 1, ...wide('A'), ...face.slice(0, 2)), ...record(0x3c, 1, ...face.slice(2), ...wide('中文'))]
+    expect(textOf(book(strings, record(0xfd, ...u16(0, 0, 0), ...u32(0))))).toEqual([['sheet "S1"', ['\tA', '1\tA😀中文']]])
+  })
+
+  it('may have anything behind the end of its last sheet, and has no sheet that is a program of Excel 4', () => {
+    const cells = record(0x0203, ...u16(0, 0, 0), ...f64(1))
+    expect(textOf(book([], cells, { after: [1, 2, 0xff, 0xff, 5, 6] }))).toEqual([['sheet "S1"', ['\tA', '1\t1']]])
+    expect(textOf(book([], cells, { kind: 1 }))).toEqual([])
   })
 
   it('has a text whose end comes after a hundred thousand records with nothing in them', () => {

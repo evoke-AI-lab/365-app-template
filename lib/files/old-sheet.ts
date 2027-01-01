@@ -15,8 +15,8 @@ const OBJECT = 0x005d, OBJECT_TEXT = 0x01b6
 
 /** Excel 97 to 2003, which has Unicode, and Excel 5 and 95, which have a code page. */
 const EXCEL_97 = 0x0600, EXCEL_5 = 0x0500
-/** A sheet that is a chart, and one that is a program. What cells they have are not for a reader. */
-const CHART = 2, PROGRAM = 6
+/** The kind of a sheet with cells for a reader. The others are a chart and two kinds of programs, of which one has cells too. */
+const OF_CELLS = 0
 /** The kind of object that a remark beside a cell is. */
 const REMARK = 25
 const ERRORS: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' }
@@ -32,7 +32,7 @@ export function oldSheetSections(file: Bytes): Section[] {
   // Each sheet ends before the next one begins, so that a broken file cannot have the same cells in all of them.
   const inPlace = [...book.sheets].sort((a, b) => a.at - b.at)
   const ends = new Map(inPlace.map((sheet, n) => [sheet, inPlace[n + 1]?.at ?? file.length]))
-  return textSections(book.sheets.filter(({ kind }) => kind !== CHART && kind !== PROGRAM)
+  return textSections(book.sheets.filter(({ kind }) => kind === OF_CELLS)
     .map((sheet) => {
       const { rows, boxes } = contentsOf(file, sheet.at, ends.get(sheet)!, book)
       return [`sheet "${sheet.name}"`, tableText(rows, allowed), boxes.join('\n')]
@@ -47,6 +47,10 @@ function* recordsOf(file: Bytes, from: number, to: number): Generator<Part> {
     else {
       if (last) yield last
       last = { kind, data, more: [] }
+      if (kind === END) { // nothing goes on after it, and what comes next may be no record at all
+        yield last
+        last = undefined
+      }
     }
     at += 4 + data.length
   }
@@ -157,6 +161,8 @@ const NARROW = new TextDecoder('windows-1252')
 /** Reads on from one record to those that continue it. */
 class Parts {
   private n = 0
+  /** A character of two halves, such as 😀, can be cut between two records. This one waits for the second half. */
+  private readonly wide = new TextDecoder('utf-16le', { ignoreBOM: true })
 
   constructor(private readonly parts: Bytes[], private at: number) {}
 
@@ -176,13 +182,15 @@ class Parts {
   text(length: number, marks: number): string {
     let text = ''
     let isWide = (marks & 1) !== 0
-    while (text.length < length) {
+    for (let left = length; left > 0; ) {
       if (this.at >= (this.parts[this.n]?.length ?? 0)) isWide = (this.u8() & 1) !== 0
       const part = this.part
-      const count = Math.min(length - text.length, Math.floor((part.length - this.at) / (isWide ? 2 : 1)))
+      const count = Math.min(left, Math.floor((part.length - this.at) / (isWide ? 2 : 1)))
       if (count === 0) throw new FileProblem('damaged')
-      text += isWide ? part.utf16(this.at, count) : NARROW.decode(part.part(this.at, count))
-      this.at += count * (isWide ? 2 : 1)
+      left -= count
+      const bytes = part.part(this.at, count * (isWide ? 2 : 1))
+      text += isWide ? this.wide.decode(bytes, { stream: left > 0 }) : NARROW.decode(bytes)
+      this.at += bytes.length
     }
     return text
   }
