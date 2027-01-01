@@ -108,7 +108,9 @@ App 有兩種執行方式：
 - **檔案由瀏覽器讀取，** 不會上傳到 App 的伺服器儲存。送出的只有讀到的圖片和文字，經 App 和 365 去到 OpenAI。
 - **一次放不下就分開送。** AI 先為每一部分寫筆記，最後按筆記回答。中途失敗的話，再按一次「傳送」會由未讀的部分繼續，已讀的不用再付。
 - **AI 只知道檔案的編號，** 不知道檔案名稱，除非用戶在問題中寫出名稱，因為檔案名稱常常是學生姓名。
-- **讀不到的檔案** 會在旁邊寫明原因，其他照讀。不支援的有：有密碼的檔案、錄音、Google 文件的連結檔（`.gdoc`、`.gsheet`、`.gslides`），以及 Word 95、PowerPoint 95、Excel 4 或更早的檔案。Pages、Keynote、Numbers 讀 2013 年或以後的版本；沒有文字的只看首頁的圖片，更早的要檔案裏有 PDF 預覽才讀到。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
+- **AI 得到的，是讀者在頁面上看到的內容。** Word、RTF 和 OpenDocument 的隱藏文字，以及修訂中已刪除的文字，都不會給 AI；隱藏的工作表則會照讀。註解會讀，但 `.xlsx`、`.pptx` 和 `.ppt` 的除外。日期和時間按儲存格的格式：只顯示月份的，就只有月份；`[h]:mm` 是時數。Symbol 字型的符號會變成相應的字，例如 Ω 和 ≤。
+- **沒有讀的，AI 會知道：** 上面三種檔案的註解、數字旁邊的單位（例如貨幣）、Numbers 樞紐分析表的總計，以及只有原來字型才看得出的符號（AI 得到 �）。答案要靠這些的話，先把檔案存成 PDF。
+- **讀不到的檔案** 會在旁邊寫明原因和可以怎樣做，其他照讀。不支援的有：有密碼的檔案、錄音、壓縮檔、Google 的連結檔（例如 `.gdoc`、`.gsheet`、`.gform`）、1997 年之前的 Office 格式（Word 95、PowerPoint 95、Excel 4 或更早），以及文字超過 5,000 萬字的檔案。Pages、Keynote、Numbers 讀 2013 年或以後的版本；沒有文字的只看首頁的圖片，更早的要檔案裏有 PDF 預覽才讀到。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
 - **獨立模式：** 模型要懂得看圖。`gpt-6-luna` 可以。模型不認識 `detail: original` 的話，在環境變數設 `AI_PICTURE_DETAIL=high`。
 - **沒有用 AI 的 App** 也帶着這些程式碼，但不會送到瀏覽器：`usesAi` 是 `false` 時，建置不會放入讀 PDF 的檔案。
 
@@ -350,7 +352,9 @@ A user can add files or a whole folder to a question, of any size and number. Th
 - **The browser reads the files.** None is stored on the app's server. Only the pictures and texts that were read are sent, through the app and 365, to OpenAI.
 - **What does not fit into one request goes in parts.** The AI takes notes on each part, and answers from the notes. After a failure, "Send" goes on with the parts that are missing; what was read is not paid for again.
 - **The AI knows a file by its number,** and by its name only when the user writes the name in the question, because the name is often a pupil's.
-- **A file that cannot be read** says why beside it, and the others are read. Not supported are files with a password, sound recordings, links to Google files (`.gdoc`, `.gsheet`, `.gslides`), and files of Word 95, PowerPoint 95, Excel 4 or older. Pages, Keynote and Numbers files are read from the versions of 2013 on; one without text gives only the picture of its first page, and an older one is read when it has a PDF preview inside. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
+- **The AI gets what a reader of the page gets.** Hidden text in Word, RTF and OpenDocument is not given to it, and nor is text that was deleted while changes were followed; a hidden sheet is read. Comments are read, but not those of `.xlsx`, `.pptx` and `.ppt`. A date or a time is given as far as its cell shows it: only the month where there is only the month, and hours for `[h]:mm`. A symbol of the font Symbol becomes its letter, such as Ω or ≤.
+- **What is not read, the AI is told:** the comments of those three kinds, the unit beside a number (a currency, for example), the totals of a pivot table in Numbers, and a symbol that only its own font explains, for which the AI gets a �. When the answer depends on these, save the file as a PDF first.
+- **A file that cannot be read** says beside it why, and what to do, and the others are read. Not supported are files with a password, sound recordings, zips, links to anything at Google (such as `.gdoc`, `.gsheet`, `.gform`), formats of Office from before 1997 (Word 95, PowerPoint 95, Excel 4 or older), and a file with more than 50 million characters of text. Pages, Keynote and Numbers files are read from the versions of 2013 on; one without text gives only the picture of its first page, and an older one is read when it has a PDF preview inside. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
 - **Standalone:** the model has to understand pictures. `gpt-6-luna` does. If yours does not know `detail: original`, set `AI_PICTURE_DETAIL=high` in the environment.
 - **An app without AI** has this code too, but no browser gets it: with `usesAi` set to `false` the build leaves out what reads a PDF.
 
