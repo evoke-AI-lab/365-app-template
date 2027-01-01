@@ -1,5 +1,5 @@
 import { getSlug } from '@/lib/config'
-import type { Account } from '@/lib/kept-work'
+import type { Account, Version } from '@/lib/kept-work'
 
 // The user's 365 account as a place for their work (lib/kept-work.ts): one item, which the portal keeps for this app and this user.
 // The portal knows the user by its own cookie, which the browser sends along, and it decides whether the app may keep anything.
@@ -26,6 +26,11 @@ class Refused extends Error {
   }
 }
 const isRefusedAs = (code: string, e: unknown): e is Refused => e instanceof Refused && e.code === code
+/** What is there instead of the version that a call named, by the portal's refusal. Every other failure stays one. */
+function thereInstead(e: unknown): Version {
+  if (isRefusedAs('changed', e) && e.version !== undefined) return { mark: e.version }
+  throw e
+}
 
 /** null for a copy on its own, which has no portal. `place`: this user's place in this app (lib/place.ts). */
 export function portalShelf(place: string): Account | null {
@@ -85,14 +90,18 @@ export function portalShelf(place: string): Account | null {
         })
         return true
       } catch (e) {
-        if (isRefusedAs('changed', e) && e.version !== undefined) return { mark: e.version }
         if (isRefusedAs('item_too_large', e)) most = body.length - 1
-        throw e
+        return thereInstead(e)
       }
     },
 
-    async clear() {
-      await call(work, { method: 'DELETE' })
+    async clear(over) {
+      try {
+        await call(work, { method: 'DELETE', headers: over === undefined ? undefined : { 'x-365-over': over } })
+        return true
+      } catch (e) {
+        return thereInstead(e)
+      }
     },
   }
 }

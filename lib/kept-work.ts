@@ -52,7 +52,8 @@ export type Account = {
   read(): Promise<Kept | null>
   /** As on the shelf, but for the answer: true, or what is there instead. Fails when it is refused for any other reason. */
   replace(over: string | null, kept: Kept): Promise<true | Version>
-  clear(): Promise<void>
+  /** Deletes the version `over`, and answers as `replace` does. Without one, whatever is there. */
+  clear(over?: string): Promise<true | Version>
 }
 
 export type Which = 'nothing' | 'here' | 'send' | 'same' | 'take' | 'gone' | 'account' | 'two'
@@ -434,15 +435,35 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     tell()
   }
 
-  /** Deletes the work in the account, also when the app may keep no more there. */
-  async function removeThere() {
+  /**
+   * Deletes the version in the account that this page knows, and gives what is there after that: nothing, or what another device has sent
+   * since. That may be the only copy of it, so it stays.
+   */
+  async function clearThere(at: Account): Promise<Version> {
+    let over: string | undefined
     try {
-      await account?.clear()
+      const { mark } = await look()
+      if (mark === null || (mark !== there?.mark && !isEarlier(mark))) return { mark }
+      over = mark
+    } catch (e) {
+      if (at365) throw e // no answer. Otherwise the app may keep no more there and the list names nothing, and the user can still delete
+    }
+    const answer = await at.clear(over)
+    return answer === true ? { mark: null } : answer
+  }
+
+  /** The user wants the work in the account deleted. When something else is there, the page goes where it would go if it opened now. */
+  async function removeThere() {
+    if (!account) return
+    let rest: Version
+    try {
+      rest = await clearThere(account)
     } catch {
       missed()
       return tell() // it is still there, and the state goes on saying so
     }
-    heard(false)
+    heard(rest.mark !== null)
+    if (rest.mark !== null) return see()
     if (isOnlyThere) forget()
     tell()
   }
@@ -450,11 +471,16 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   // ---------------------------------------------------------------- the page
 
   let take: (text: string, instead: boolean) => boolean = () => false
+  /** The page has got a text. After a stop that may be nowhere else, also when the user has changed nothing. */
+  let hasShown = false
 
   /** Puts a text on the page. `begun`: the user has begun already, and the page stays as it is. */
   function show(kept: string, instead = false): 'shown' | 'begun' | 'unreadable' {
+    if (hasShown && !instead) return 'begun'
     try {
-      return take(kept, instead) ? 'shown' : 'begun'
+      if (!take(kept, instead)) return 'begun'
+      hasShown = true
+      return 'shown'
     } catch {
       return 'unreadable' // it stays where it is: a later version of the app may read it
     }
@@ -511,9 +537,11 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
   /** The account has what this page has not shown, and is asked for it. Without an answer the state is `unseen`, until one comes. */
   async function see(): Promise<void> {
+    const hadStopped = hasSaidStop // then the user has pressed on the account's work since, and what is there concerns them again
     isReached = false // until it has given its text: what the page shows is not what is there
     tell()
     const kept = await readThere().catch(() => null)
+    if (hadStopped) hasSaidStop = false
     if (kept) return meet(kept) // the user may have gone on meanwhile
     missed()
     if (!hasSaidStop) {
