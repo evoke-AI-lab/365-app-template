@@ -163,7 +163,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     if (hasFailed) return 'failed'
     if (isUnseen) return 'unseen'
     if (isTwo) return 'two'
-    if (isWaiting()) return 'saving'
+    if (isWaiting()) return isOnlyThere && !at365 ? 'failed' : 'saving' // the account takes no more of this app, and nothing else has it
     if (isOnlyThere) return 'account'
     return isReached && here?.mark === there?.mark ? 'both' : 'kept'
   }
@@ -321,6 +321,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     if (found === 'off') {
       at365 = null
       isUnseen = false // and it will not come any more
+      tell()
       throw new Error('This app keeps nothing in the account')
     }
     heard(found.mark !== null)
@@ -533,12 +534,12 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
   /** Once more after no answer, and no sooner than ACCOUNT_PAUSE_MS after it. */
   function askLater() {
-    if (missedAt === null || !at365 || stopped === 'elsewhere') return
+    if (missedAt === null || !at365) return
     clearTimeout(askTimer)
     askTimer = setTimeout(() => inAccount(askAgain), Math.max(0, missedAt + ACCOUNT_PAUSE_MS - Date.now()))
   }
   async function askAgain() {
-    if (missedAt === null) return // it has answered to something else meanwhile
+    if (missedAt === null || stopped === 'elsewhere') return // it has answered to something else meanwhile, or another tab goes on
     if (Date.now() < missedAt + ACCOUNT_PAUSE_MS) return askLater() // or has not, once more
     await ask()
   }
@@ -554,7 +555,6 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     missed()
     if (!hasSaidStop) {
       isUnseen = true
-      isTwo = false
       if (isOnlyThere) { // what the page shows is nowhere any more, as on a page that opens without a copy here
         isOnlyThere = hasFailed = false
         stopped = 'off'
@@ -564,9 +564,9 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     tell()
   }
 
-  /** The user has stopped while a writing was on its way, or after one that was never answered. So the page looks once whether it is there. */
+  /** After a stop: a writing that was never answered may have arrived, so the page looks once. Reading needs no yes. */
   async function findOut() {
-    if (!hasSaidStop || !isUnanswered) return
+    if (!isUnanswered) return
     await look().catch(missed)
     tell()
   }
@@ -648,7 +648,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
      * Call once when the page opens. When there is kept work, `put` gets its text and puts it on the page. It checks the text as
      * strictly as a file that somebody chose, and throws when it is none of this app's; it gives false when the user has begun
      * already, and then the page stays as it is. It may be called again, with `instead`: then the text takes the place of what is on
-     * the page, because the user has chosen that, or because the page still shows this browser's work and the account has newer.
+     * the page, because the user has chosen that, or because the account has newer work and had everything that the page shows.
      *
      * It is over once the page shows what this browser has. With nothing here it waits for the account, and no longer than 3 seconds.
      */
@@ -687,7 +687,8 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
     /**
      * Deletes the nearest copy, and nothing else. The work on the page stays. `yesTo` is as for `turnOn`: a yes to "remove from this
-     * device", which promises that the account's stays, is none to deleting the last copy. Does nothing while nothing is kept.
+     * device", which promises that the account's stays, is none to deleting the last copy. In the account it deletes what this page knows:
+     * when another device has gone on there, that work stays, and the page shows it or is in `two`. Does nothing while nothing is kept.
      */
     async turnOff(yesTo?: Exclude<KeptButton, 'keep' | 'keepBoth'>): Promise<void> {
       const asked = yesTo ?? button()
