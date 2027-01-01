@@ -35,7 +35,7 @@ along, so go on in that folder.
 | `components/Shell.tsx` | The bar on top (way back, name, credit) and the footer. Every page gets it from `app/layout.tsx` |
 | `lib/i18n.ts` | Every text on screen, in both languages |
 | `lib/storage.ts` | `storageKey()`: names for browser storage |
-| `lib/kept-work.ts`, `lib/portal-shelf.ts`, `lib/place.ts` | A user's work that stays until the next visit, in the browser and in their 365 account ("Work that stays" below) |
+| `lib/kept-work.ts`, `lib/browser-shelf.ts`, `lib/portal-shelf.ts`, `lib/place.ts` | A user's work that stays until the next visit, in the browser and in their 365 account ("Work that stays" below) |
 | `lib/config.ts`, `lib/identity.ts`, `proxy.ts`, `next.config.ts` | How the app knows the portal and refuses strangers. Leave them as they are |
 | `rules.test.ts` | Checks the rules below that a machine can check |
 

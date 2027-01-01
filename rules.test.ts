@@ -54,7 +54,7 @@ describe.skipIf(!hasGit)('AI goes through lib/ai.ts, and so through the portal, 
 
 describe.skipIf(!hasGit)('work stays through lib/kept-work.ts, which waits until the user wants it', () => {
   it('no other file opens the browser\'s storage for it', () => {
-    expect(pathsWith(KEEPS_WORK, code.filter(({ path }) => path !== 'lib/kept-work.ts'))).toEqual([])
+    expect(pathsWith(KEEPS_WORK, code.filter(({ path }) => path !== 'lib/browser-shelf.ts'))).toEqual([])
   })
 
   it('no other file than lib/portal-shelf.ts calls the portal\'s store', () => {

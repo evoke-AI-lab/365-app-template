@@ -1,5 +1,6 @@
 import { activity, workWords, keptWords, dd365Lessons } from '../lib/i18n.ts'
-import { browserShelf, isSafe, keepWork } from '../lib/kept-work.ts'
+import { isSafe, keepWork } from '../lib/kept-work.ts'
+import { browserShelf } from '../lib/browser-shelf.ts'
 import { portalShelf } from '../lib/portal-shelf.ts'
 import { entryLocale } from './room/boundary.mjs'
 import { download } from './room/records.mjs'

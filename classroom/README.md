@@ -49,7 +49,7 @@ pnpm dev
 | --- | --- | --- |
 | 雙語題目、引導及教案 | `lib/i18n.ts` 的 `activity` | 兩個情境各有預測、操作、說明、學習成果及 5／10／20 分鐘安排。每個情境有追問和課末檢查。 |
 | 學科模型及畫面 | `lesson/profile.mjs`、`lesson/drawing.mjs`、`lesson/activity.css` | `initial` 和 `valid` 定義合法作品。`change` 實作規則。`render` 繪圖。`reading` 只傳遞學生選擇加入的簡短觀察。 |
-| 操作、作品及派題 | `lesson/activity.mjs`、`lesson/work.mjs`、`lesson/room/` | 維持復原、重做、收據和版本檢查。課堂步驟及學生回答各自保存。不要把輸入內容放入網址。只有用戶選擇保留的作品可以留在瀏覽器和用戶的 365 帳戶，並只經 `lib/kept-work.ts` 和 `lib/portal-shelf.ts`。 |
+| 操作、作品及派題 | `lesson/activity.mjs`、`lesson/work.mjs`、`lesson/room/` | 維持復原、重做、收據和版本檢查。課堂步驟及學生回答各自保存。不要把輸入內容放入網址。只有用戶選擇保留的作品可以留在瀏覽器和用戶的 365 帳戶，並只經 `lib/kept-work.ts`，由 `lib/browser-shelf.ts` 和 `lib/portal-shelf.ts` 存放。 |
 | 圖示、名稱、來源 | `lesson/resources/app-icon.svg`、`365.json` | 先換上自己的圖示、名稱、學段、作者、授權、實際原始碼網址及預覽圖。登記前核對兩種語言。 |
 | 測試 | `app/profile.test.ts`、`app/classroom.test.ts` | 故意使用錯誤檔案、舊收據或不合法的操作，核對進度是否保留。 |
 
@@ -86,7 +86,7 @@ Students choose which observation to include. A response PDF can be read directl
 ### Author and verify
 
 - Author two bilingual activities and the 5, 10 and 20 minute plans in `lib/i18n.ts`. Include a prediction, an observable change, an explanation, a follow-up and an exit check. Use `lesson/profile.mjs` for the subject rule, renderer and observation. Keep its state bounded and validated. Test it in `app/profile.test.ts`.
-- The generated `lesson/activity.mjs`, `lesson/work.mjs` and `lesson/room/` coordinate undo, file receipts, projection, pinned assignments and PDF returns. Exercise the contract in `app/classroom.test.ts`. Keep tokens server-side, leave private data out of links and browser storage, let `lib/kept-work.ts` alone open that storage and `lib/portal-shelf.ts` alone call the portal's store, and respect the configured base path.
+- The generated `lesson/activity.mjs`, `lesson/work.mjs` and `lesson/room/` coordinate undo, file receipts, projection, pinned assignments and PDF returns. Exercise the contract in `app/classroom.test.ts`. Keep tokens server-side, leave private data out of links and browser storage, let `lib/browser-shelf.ts` alone open that storage and `lib/portal-shelf.ts` alone call the portal's store, and respect the configured base path.
 - Review `365.json`, including the actual source URL, levels, media, credits and rights. Choose the slug before registration. Keep it, the work key and task codes stable. `--day` changes the display label only. Omit it until a day is assigned. The portal owns the release schedule in Hong Kong time.
 - Run the verification block above. Test a signed-in task, real touch devices, keyboard, assistive technology, projection and print. Use synthetic work for reviews and obtain owner approval before merging.
 - For future projects, change [the example profiles](profiles/), [shared classroom](starter/lesson/), [copy](desk.ts.in) or [generator](../scripts/classroom.mjs) here. Existing projects keep their own code. Port fixes by review branch and never overwrite a classroom project.
