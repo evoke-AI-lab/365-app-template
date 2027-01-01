@@ -1,5 +1,5 @@
 import { activity, workWords, keptWords, dd365Lessons } from '../lib/i18n.ts'
-import { browserShelf, keepWork } from '../lib/kept-work.ts'
+import { browserShelf, isSafe, keepWork } from '../lib/kept-work.ts'
 import { portalShelf } from '../lib/portal-shelf.ts'
 import { entryLocale } from './room/boundary.mjs'
 import { download } from './room/records.mjs'
@@ -25,9 +25,9 @@ export function start() {
   // Only the work, and only once the user has asked for it. A response to the teacher is never kept.
   const kept = keepWork(browserShelf(stage.dataset.place), project.text, state=>{
     status()
-    if(['left','two','failed','elsewhere','unreadable'].includes(state))announce(keptWords[state][language])
+    if(!isSafe(state)&&state!=='off'&&state!=='saving')announce(keptWords[state][language])
   }, portalShelf(stage.dataset.place))
-  const isKept=()=>['kept','both','account'].includes(kept.state())
+  const isKept=()=>isSafe(kept.state())
   const chooser=document.createElement('input')
   chooser.type='file'
   chooser.hidden=true

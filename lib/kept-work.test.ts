@@ -85,6 +85,9 @@ async function keeping(on: Shelf, text: string, at365?: Account) {
   return tab
 }
 
+/** For `open`: this version of the app cannot read what was kept. */
+const notThisVersion = (): never => { throw new Error('Not this version') }
+
 const pause = () => vi.advanceTimersByTimeAsync(1000)
 /** Everything that waits for an answer, and for no clock, is done. */
 const settled = () => vi.advanceTimersByTimeAsync(0)
@@ -93,6 +96,14 @@ function holdUp(place: { busy: Promise<void> }) {
   let free = () => {}
   place.busy = new Promise((done) => { free = done })
   return free
+}
+/** A page whose first sending is on its way to the account, until `answer` is called. */
+async function onItsWay(text: string) {
+  const browser = shelf(), at365 = account(), tab = await opened(browser, at365), answer = holdUp(at365)
+  tab.write(text)
+  await tab.work.turnOn()
+  await settled()
+  return { ...tab, browser, at365, answer }
 }
 /** Gives what hides the pages that are opened after it, as when the user goes to another app of their phone. */
 function hideable() {
@@ -137,13 +148,9 @@ describe('keepWork', () => {
   })
 
   it('writes without the pause when the page is hidden, which a phone may then close', async () => {
-    const screen = Object.assign(new EventTarget(), { hidden: false })
-    vi.stubGlobal('document', screen)
-    const browser = shelf(), { write } = await keeping(browser, '')
+    const hide = hideable(), browser = shelf(), { write } = await keeping(browser, '')
     write('read more')
-    screen.hidden = true
-    screen.dispatchEvent(new Event('visibilitychange'))
-    await vi.advanceTimersByTimeAsync(0)
+    await hide()
     expect(browser.there?.text).toBe('read more')
     await pause()
     expect(browser.writes).toBe(2)
@@ -151,13 +158,12 @@ describe('keepWork', () => {
 
   it('a change that comes while the last one is being written is written too', async () => {
     const browser = shelf(), { work, write } = await keeping(browser, '')
-    let free = () => {}
-    browser.busy = new Promise((done) => { free = done })
+    const written = holdUp(browser)
     write('one')
     await pause()
     write('two')
-    free()
-    await vi.advanceTimersByTimeAsync(0)
+    written()
+    await settled()
     expect([browser.there?.text, work.state()]).toEqual(['one', 'saving'])
     await pause()
     expect([browser.there?.text, work.state()]).toEqual(['two', 'kept'])
@@ -241,7 +247,7 @@ describe('keepWork', () => {
     const browser = shelf()
     await keeping(browser, 'from a later version')
     const { work, write } = page(browser)
-    await work.open(() => { throw new Error('Not this version') })
+    await work.open(notThisVersion)
     write('new work')
     await pause()
     expect([browser.there?.text, work.state()]).toEqual(['from a later version', 'unreadable'])
@@ -647,17 +653,13 @@ describe('keepWork with the user\'s 365 account', () => {
   })
 
   it('a page that is hidden writes to the account without the pause, also when there is no copy here', async () => {
-    const screen = Object.assign(new EventTarget(), { hidden: true })
-    vi.stubGlobal('document', screen)
-    const browser = shelf(), at365 = account(), first = await keeping(browser, 'start', at365)
+    const hide = hideable(), browser = shelf(), at365 = account(), first = await keeping(browser, 'start', at365)
     first.write('from the first')
-    screen.dispatchEvent(new Event('visibilitychange'))
-    await settled()
+    await hide()
     expect([browser.there?.text, at365.there?.text]).toEqual(['from the first', 'from the first'])
     const second = await opened(shelf(), at365)
     second.write('from the second')
-    screen.dispatchEvent(new Event('visibilitychange'))
-    await settled()
+    await hide()
     expect(at365.there?.text).toBe('from the second')
   })
 
@@ -678,10 +680,7 @@ describe('keepWork with the user\'s 365 account', () => {
   })
 
   it('a user who stops while the work is on its way loses the copy here at once, and is told when it has arrived in the account', async () => {
-    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
-    write('a goal')
-    await work.turnOn()
-    await settled()
+    const { browser, at365, work, write, answer } = await onItsWay('a goal')
     expect([work.state(), work.button()]).toEqual(['kept', 'forget'])
     void work.turnOff()
     await settled()
@@ -713,10 +712,7 @@ describe('keepWork with the user\'s 365 account', () => {
   })
 
   it('a yes to "stop keeping" is told that the account has the work, when that has arrived between the question and the yes', async () => {
-    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
-    write('a goal')
-    await work.turnOn()
-    await settled()
+    const { browser, at365, work, write, answer } = await onItsWay('a goal')
     expect(work.button()).toBe('forget')
     answer()
     await settled()
@@ -748,7 +744,7 @@ describe('keepWork with the user\'s 365 account', () => {
     const browser = shelf(), at365 = account()
     await keeping(browser, 'from a later version', at365)
     const unread = page(browser, at365)
-    await unread.work.open(() => { throw new Error('Not this version') })
+    await unread.work.open(notThisVersion)
     await unread.work.turnOff()
     unread.write('new work')
     await unread.work.turnOn('keepBoth')
@@ -789,10 +785,7 @@ describe('keepWork with the user\'s 365 account', () => {
   })
 
   it('a copy that was on its way does not turn work of this device into work for the account', async () => {
-    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
-    write('a goal')
-    await work.turnOn()
-    await settled()
+    const { browser, at365, work, write, answer } = await onItsWay('a goal')
     void work.turnOff()
     await settled()
     void work.turnOn('keep')
@@ -857,10 +850,7 @@ describe('keepWork with the user\'s 365 account', () => {
   })
 
   it('a user who says yes again in a browser that is full by now can still stop, when the first sending arrives', async () => {
-    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
-    write('a goal')
-    await work.turnOn()
-    await settled()
+    const { browser, at365, work, write, answer } = await onItsWay('a goal')
     void work.turnOff()
     await settled()
     browser.room = 0
@@ -980,7 +970,7 @@ describe('keepWork with the user\'s 365 account', () => {
   })
 
   it('leaves alone what the app cannot read in the account, until the user deletes it', async () => {
-    const at365 = account(), notThisVersion = () => { throw new Error('Not this version') }
+    const at365 = account()
     await keeping(shelf(), 'from a later version', at365)
     const { work, write } = page(shelf(), at365)
     await work.open(notThisVersion)
@@ -996,8 +986,7 @@ describe('keepWork with the user\'s 365 account', () => {
     await keeping(browser, 'old form', at365)
     at365.there = { text: 'new form', mark: 'later' }
     const { work, show, text } = page(browser, at365)
-    const read = (kept: string, instead?: boolean) => { if (kept === 'new form') throw new Error('Not this version'); return show(kept, instead) }
-    await work.open(read)
+    await work.open((kept, instead) => (kept === 'new form' ? notThisVersion() : show(kept, instead)))
     await work.choose('account')
     expect([text(), browser.there?.text, at365.there.text, work.state()]).toEqual(['old form', 'old form', 'new form', 'two'])
   })

@@ -184,9 +184,8 @@ kept.choose('here') // or 'account'
   counting script once the portal has an ID for it. The README of `365-portal` says it in full, "What this does not protect
   against". The names of the places only stop one app from writing over another by mistake. An app that has to keep something
   private needs a web address of its own: ask an owner first.
-- **Show every state** (`KeptState`). In `kept`, `both` and `account` the work is safe, and leaving the page asks nothing. In `off`,
-  `left`, `failed` and `elsewhere` the last changes are on the page only. `kept` is also what is true while the account does not
-  answer, is full, or the sign-in has ended.
+- **Show every state** (`KeptState`). `isSafe(state)` says whether leaving the page has to ask: when it is false, the last changes may be
+  on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has ended.
 - **Stop means stop.** From the yes on nothing more is sent. When the account still has a copy the state is `left`, and not `off`: its
   words say so, and the button deletes that copy. Only a new yes (`turnOn`) keeps again, and writes over nothing that the user has not
   seen.

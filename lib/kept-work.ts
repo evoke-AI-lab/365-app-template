@@ -21,6 +21,9 @@ import { storageKey } from '@/lib/storage'
  */
 export type KeptState = 'off' | 'left' | 'saving' | 'kept' | 'both' | 'account' | 'two' | 'failed' | 'elsewhere' | 'unreadable'
 
+/** The last change will be there at the next visit, so nobody has to save a file before they leave. */
+export const isSafe = (state: KeptState) => state === 'kept' || state === 'both' || state === 'account'
+
 /**
  * One user's work, as the text of the file that the app would download. `mark` is new with every writing. `sent` is the mark that the
  * account had last, as this browser knows: null for nothing yet, and not there when the user keeps this work on this device only.
@@ -80,7 +83,7 @@ function inTurn() {
   let last: Promise<unknown> = Promise.resolve()
   return <T>(work: () => Promise<T>): Promise<T> => {
     const done = last.then(work)
-    last = done.catch(() => {})
+    last = done.then(() => {}, () => {}) // without its answer, which may be the whole work
     return done
   }
 }
@@ -260,6 +263,12 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
   // ---------------------------------------------------------------- the account
 
+  /** The account has answered: it has something of this user, or nothing. */
+  function heard(hasWork: boolean) {
+    isReached = true
+    isThere = hasWork
+  }
+
   /** What is there. Fails as well when nothing is kept there for this app, and then it is not asked again. */
   async function look(): Promise<Kept | null> {
     const there = at365 ? await at365.look() : 'off'
@@ -267,8 +276,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       at365 = null
       throw new Error('This app keeps nothing in the account')
     }
-    isReached = true
-    isThere = there !== null
+    heard(there !== null)
     return there
   }
 
@@ -324,8 +332,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       if (isOnlyThere) hasFailed = true
       return tell()
     }
-    isReached = true
-    isThere = which !== 'gone'
+    heard(which !== 'gone')
     if (isOnlyThere) hasFailed = false
     if (which === 'gone' && sent === over) return gone()
     if (which === 'gone' || which === 'send') return tell()
@@ -389,8 +396,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       isReached = false
       return tell() // it is still there, and the state goes on saying so
     }
-    isReached = true
-    isThere = false
+    heard(false)
     if (isOnlyThere) forget()
     tell()
   }
@@ -411,7 +417,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   function openHere(here: Kept) {
     mark = here.mark
     sent = here.sent
-    isThere = account !== null && typeof sent === 'string'
+    if (!isReached) isThere = account !== null && typeof sent === 'string' // a guess, until the account answers
     const seen = show(here.text)
     if (seen === 'begun') sent = undefined // what the user has begun goes on from nothing
     if (seen !== 'shown') return stop(seen === 'begun' ? 'elsewhere' : seen)

@@ -138,7 +138,7 @@ describe('portalShelf', () => {
   })
 
   it('asks no sooner again than the portal says', async () => {
-    answers(new Response('{"error":{"code":"rate_limited"}}', { status: 429, headers: { 'retry-after': '60' } }), stored())
+    answers(refused(429, 'rate_limited', {}, { 'retry-after': '60' }), stored())
     const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
     await expect(write()).rejects.toThrow()
     await vi.advanceTimersByTimeAsync(59_999)
@@ -150,8 +150,7 @@ describe('portalShelf', () => {
 
   it('still reads and deletes while the portal takes no writings, and a refusal of these does not shorten that', async () => {
     answers(
-      new Response('{"error":{"code":"rate_limited"}}', { status: 429, headers: { 'retry-after': '86400' } }),
-      listed([item('work')]), bytes('a goal', 'a'), refused(503, 'store_unavailable'), new Response(null, { status: 204 }),
+      refused(429, 'rate_limited', {}, { 'retry-after': '86400' }), listed([item('work')]), bytes('a goal', 'a'), refused(503, 'store_unavailable'), new Response(null, { status: 204 }),
     )
     const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
     await expect(write()).rejects.toThrow()
