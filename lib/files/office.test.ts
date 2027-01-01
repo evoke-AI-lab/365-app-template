@@ -104,6 +104,19 @@ describe('an Excel file', () => {
   })
 })
 
+describe('an Office file that names one part of it again and again', () => {
+  const headers = (times: number, header: string) => zip({
+    'word/document.xml': p('x'), 'word/header1.xml': header,
+    'word/_rels/document.xml.rels': rels(...Array.from({ length: times }, (_, n): [string, string] => [`r${n}`, 'header1.xml'])),
+  })
+
+  it('is too long when that makes too much text, and damaged when it makes too much to read and says nothing', () => {
+    expect(readOffice('word', headers(50, p('Form 1'))).sections.at(-1)).toEqual({ name: 'headers and footers', contents: [{ text: 'Form 1' }] })
+    expect(() => readOffice('word', headers(1000, p('x'.repeat(100_000))))).toThrow(expect.objectContaining({ why: 'tooLong' }))
+    expect(() => readOffice('word', headers(1000, `<!--${'x'.repeat(1_000_000)}-->`))).toThrow(expect.objectContaining({ why: 'damaged' }))
+  })
+})
+
 describe('what is no Office file', () => {
   it('is called damaged: half a file, and a zip of something else', () => {
     const whole = zip({ 'word/document.xml': p('x') })

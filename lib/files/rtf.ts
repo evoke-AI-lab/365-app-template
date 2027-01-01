@@ -1,3 +1,4 @@
+import { textAllowance } from './allowance'
 import { decoderOf } from './code-page'
 import { Lines, once } from './lines'
 import { textSections, type Reading } from './section'
@@ -37,7 +38,9 @@ const isDigit = (c: number) => c >= 48 && c <= 57
 /** What an RTF file says: its text, and beside it the boxes, headers, footnotes and comments. Throws `FileProblem`. */
 export function readRtf(file: Uint8Array): Reading {
   if (String.fromCharCode(...file.subarray(0, 5)) !== '{\\rtf') throw new FileProblem('damaged')
-  const parts: Record<PartName, Lines> = { text: new Lines(), boxes: new Lines(), headers: new Lines(), footnotes: new Lines(), comments: new Lines() }
+  const allowed = textAllowance()
+  const lines = () => new Lines(allowed)
+  const parts: Record<PartName, Lines> = { text: lines(), boxes: lines(), headers: lines(), footnotes: lines(), comments: lines() }
   const decode = decoding()
   const groups: State[] = []
   let state: State = { part: 'text', isFonts: false, font: -1, fallback: 1, isDeleted: false, isInTable: false, heading: 0 }

@@ -1,4 +1,4 @@
-import { FileProblem } from './types'
+import type { Allowance } from './allowance'
 
 /** What a number in a cell stands for, which its format says and not the number. */
 export type Shown = 'date' | 'time' | 'percent' | null
@@ -9,39 +9,40 @@ export type Row = { number: string; cells: string[] }
 export const KNOWN_FORMATS: Record<number, Shown> = {
   9: 'percent', 10: 'percent', 14: 'date', 15: 'date', 16: 'date', 17: 'date', 18: 'time', 19: 'time', 20: 'time', 21: 'time', 22: 'date', 45: 'time', 46: 'time', 47: 'time',
 }
+/** A column of the first line takes as much at the most: a tab and the three letters of `XFD`. */
+const LETTERS = 4
 const DAY_MS = 86_400_000
 /** Day 0 of Excel's calendar, and the one of files that began on an old Mac. Its 29 February 1900 is why this is not the 31st. */
 export const DAY_0 = Date.UTC(1899, 11, 30), DAY_0_MAC = Date.UTC(1904, 0, 1)
-/** A small file can say one long text in a million cells. No browser has a string for that, and no AI reads it. */
-const MOST_CHARACTERS = 100_000_000
 
 /** A text as it stands in a cell, because a line is a row. */
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ')
 
-/** A table as the AI gets it: the letters of the columns, then a line for each row that has something, with its number. */
-export function tableText(rows: Row[]): string {
+/**
+ * A table as the AI gets it: the letters of the columns, then a line for each row that has something, with its number. All tables of
+ * a file take from the same `allowed`: a small file can say one long text in a million cells.
+ */
+export function tableText(rows: Row[], allowed: Allowance): string {
   const filled = rows.filter(({ cells }) => cells.length > 0)
   const columns = filled.reduce((most, { cells }) => Math.max(most, cells.length), 0)
   if (columns === 0) return ''
-  checkLength(filled, (cells) => cells.length)
+  allowed.take(columns * LETTERS)
+  for (const { number, cells } of filled) allowed.take(number.length + cells.length) // the tabs first, because they are soon counted
+  takeCells(filled, allowed)
   const line = (first: string, cells: string[]) => [first, ...Array.from(cells, (c) => c ?? '')].join('\t').trimEnd()
   const letters = line('', Array.from({ length: columns }, (_, n) => letterOf(n)))
   return [letters, ...filled.map(({ number, cells }) => line(number, cells))].join('\n')
 }
 
 /** A table that stands in a text, as office-text.ts gives one: a line for each row, and a tab after each cell. */
-export function lineTable({ rows, columns }: { rows: Row[]; columns: number }): string {
-  checkLength(rows, () => columns)
+export function lineTable({ rows, columns }: { rows: Row[]; columns: number }, allowed: Allowance): string {
+  allowed.take(rows.length * columns)
+  takeCells(rows, allowed)
   return rows.map(({ cells }) => Array.from({ length: columns }, (_, n) => `${cells[n] ?? ''}\t`).join('')).join('\n')
 }
 
-function checkLength(rows: Row[], columnsOf: (cells: string[]) => number): void {
-  let characters = 0
-  for (const { cells } of rows) {
-    characters += columnsOf(cells)
-    cells.forEach((cell) => (characters += cell.length))
-    if (characters > MOST_CHARACTERS) throw new FileProblem('damaged')
-  }
+function takeCells(rows: Row[], allowed: Allowance): void {
+  for (const { cells } of rows) cells.forEach((cell) => allowed.take(cell.length))
 }
 
 /** A number as Excel shows it, as nearly as it matters: a date is a number in the file, and so is a percentage. */

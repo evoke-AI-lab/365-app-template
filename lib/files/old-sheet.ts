@@ -1,3 +1,4 @@
+import { textAllowance } from './allowance'
 import { Bytes } from './bytes'
 import { decoderOf } from './code-page'
 import { textSections, type Section } from './section'
@@ -26,13 +27,14 @@ type Book = { isUnicode: boolean; decoder: TextDecoder; day0: number; strings: s
 /** The sheets of an Excel 5–2003 file in their order, each as a table, as sheet.ts gives those of a new one. Throws `FileProblem`. */
 export function oldSheetSections(file: Bytes): Section[] {
   const book = bookOf(file)
+  const allowed = textAllowance()
   // Each sheet ends before the next one begins, so that a broken file cannot have the same cells in all of them.
   const inPlace = [...book.sheets].sort((a, b) => a.at - b.at)
   const ends = new Map(inPlace.map((sheet, n) => [sheet, inPlace[n + 1]?.at ?? file.length]))
   return textSections(book.sheets.filter(({ kind }) => kind !== CHART && kind !== PROGRAM)
     .map((sheet) => {
       const { rows, boxes } = contentsOf(file, sheet.at, ends.get(sheet)!, book)
-      return [`sheet "${sheet.name}"`, tableText(rows), boxes.join('\n')]
+      return [`sheet "${sheet.name}"`, tableText(rows, allowed), boxes.join('\n')]
     }))
 }
 

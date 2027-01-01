@@ -1,3 +1,4 @@
+import { cellAllowance } from './allowance'
 import type { Bytes } from './bytes'
 import type { IwaObject, Message } from './iwa'
 import { oneLine, percent, shownNumber, type Row } from './table'
@@ -15,17 +16,20 @@ const DAY_0 = Date.UTC(2001, 0, 1), DAY_S = 86_400
 /** The offset of a cell that is not there. */
 const NOWHERE = 0xffff
 const ROWS_IN_TILE = 256
-/** A small file can say one long text in a million cells. No AI reads that. */
-const MOST_CHARACTERS = 100_000_000
 
-type List = Map<number, Message>
+/** What a format says of the numbers that it shows: its kind, the letters of a date, and the menu of which the number is a choice. */
+type Format = { kind: number; letters: string; menu: number }
 type Cell = { kind: number; number: number; text?: number; richText?: number; format?: number }
 
 /** The tables of a file. `textOf` gives a text that has more than one look, by the number of its object. */
 export class IworkTables {
-  private readonly lists = new Map<number, List>()
   private readonly tiles = new Set<number>()
-  private left = MOST_CHARACTERS
+  private readonly cells = cellAllowance()
+  // What the cells of a table name by a number. It is read once, and each cell that names a text has the same one.
+  private readonly strings = this.lists((entry) => oneLine(entry.text(3)))
+  private readonly richTexts = this.lists((entry) => oneLine(this.textOf(this.named(entry, 9)?.references(1)[0] ?? -1)))
+  private readonly formats = this.lists((entry) => formatOf(entry.message(6)))
+  private readonly menus = this.lists((entry) => this.named(entry, 4)?.messages(2).map(choiceOf) ?? [])
 
   constructor(private readonly objects: Map<number, IwaObject>, private readonly textOf: (id: number) => string) {}
 
@@ -44,8 +48,8 @@ export class IworkTables {
         const cells: string[] = []
         for (const [column, cell] of cellsOf(row)) {
           if (column >= columns) throw new FileProblem('damaged')
-          const text = oneLine(written(cell))
-          if ((this.left -= 1 + text.length) < 0) throw new FileProblem('damaged')
+          this.cells.take(1)
+          const text = written(cell)
           if (text) cells[column] = text
         }
         rows.set(number, { number: String(number), cells })
@@ -66,32 +70,41 @@ export class IworkTables {
     return this.get(id, TILE)?.messages(5) ?? []
   }
 
-  /** What the cells of a table name by a number: a text, a format, a menu. */
-  private list(id = -1): List {
-    let list = this.lists.get(id)
-    if (!list) {
-      const first = this.get(id, LIST)
-      const parts = first ? [first, ...first.references(4).flatMap((part) => this.get(part, LIST_PART) ?? [])] : []
-      list = new Map(parts.flatMap((part) => part.messages(3)).map((entry) => [entry.number(1) ?? 0, entry]))
-      this.lists.set(id, list)
+  /** Gives a list by the number of its object. `read` takes what matters from an entry. */
+  private lists<T>(read: (entry: Message) => T): (id?: number) => Map<number, T> {
+    const known = new Map<number, Map<number, T>>()
+    return (id = -1) => {
+      const list = known.get(id) ?? new Map(this.entriesOf(id).map((entry) => [entry.number(1) ?? 0, read(entry)]))
+      known.set(id, list)
+      return list
     }
-    return list
+  }
+
+  private entriesOf(id: number): Message[] {
+    const first = this.get(id, LIST)
+    const parts = first ? [first, ...first.references(4).flatMap((part) => this.get(part, LIST_PART) ?? [])] : []
+    return parts.flatMap((part) => part.messages(3))
+  }
+
+  private named(entry: Message, field: number): Message | undefined {
+    return this.objects.get(entry.references(field)[0] ?? -1)?.message
   }
 
   private writer(store: Message): (cell: Cell) => string {
-    const [strings, richTexts, menus] = [4, 17, 16].map((field) => this.list(store.references(field)[0]))
-    const formats = this.list(store.references(22)[0] ?? store.references(11)[0])
-    const named = (entry: Message | undefined, field: number) => this.objects.get(entry?.references(field)[0] ?? -1)?.message
+    const strings = this.strings(store.references(4)[0]), richTexts = this.richTexts(store.references(17)[0]), menus = this.menus(store.references(16)[0])
+    const formats = this.formats(store.references(22)[0] ?? store.references(11)[0])
     return ({ kind, number, text = -1, richText = -1, format = -1 }) => {
-      if (kind === TEXT) return strings.get(text)?.text(3) ?? ''
-      if (kind === RICH_TEXT) return this.textOf(named(richTexts.get(richText), 9)?.references(1)[0] ?? -1)
-      const shown = formats.get(format)?.message(6)
-      if (shown?.number(1) === MENU) return choiceOf(named(menus.get(shown.number(39) ?? -1), 4)?.messages(2)[number])
-      if (kind === DATE) return date(number, shown?.text(14) ?? '')
-      return value(kind, number, shown?.number(1) === PERCENTAGE)
+      if (kind === TEXT) return strings.get(text) ?? ''
+      if (kind === RICH_TEXT) return richTexts.get(richText) ?? ''
+      const shown = formats.get(format)
+      if (shown?.kind === MENU) return menus.get(shown.menu)?.[number] ?? ''
+      if (kind === DATE) return date(number, shown?.letters ?? '')
+      return value(kind, number, shown?.kind === PERCENTAGE)
     }
   }
 }
+
+const formatOf = (format?: Message): Format => ({ kind: format?.number(1) ?? 0, letters: format?.text(14) ?? '', menu: format?.number(39) ?? -1 })
 
 /** The cells of a row by their columns. A file of before 2019 has them only in the old way, a later one has both. */
 function* cellsOf(row: Message): Generator<[column: number, cell: Cell]> {
@@ -185,7 +198,7 @@ function duration(seconds: number): string {
 }
 
 /** A choice of a menu is a text or a number. */
-function choiceOf(choice: Message | undefined): string {
-  const number = choice?.message(4)?.bytes(1)
-  return choice?.message(5)?.text(1) || (number?.length === 8 ? String(number.f64(0)) : '')
+function choiceOf(choice: Message): string {
+  const number = choice.message(4)?.bytes(1)
+  return oneLine(choice.message(5)?.text(1) ?? '') || (number?.length === 8 ? String(number.f64(0)) : '')
 }

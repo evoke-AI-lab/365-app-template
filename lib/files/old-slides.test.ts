@@ -64,6 +64,12 @@ describe('an old PowerPoint file', () => {
     expect(read(file)).toEqual([{ name: 'slide 1 of 1', contents: [{ text: 'One\nTwo\nloose\nTitle' }] }])
   })
 
+  it('that names one long text of its list a thousand times is too long, before all of it is written down', () => {
+    const kept = record(0x0f9e, u32(0))
+    const file = presentation(saved({ 1: document([2, 'x'.repeat(60_000)]), 2: slide(...Array<number[]>(1000).fill(kept)) }))
+    expect(() => read(file)).toThrow(expect.objectContaining({ why: 'tooLong' }))
+  })
+
   it('that somebody locked says so', () => {
     expect(() => read(presentation(saved({ 1: document() }), 0xf3d1c4df))).toThrow(expect.objectContaining({ why: 'password' }))
   })

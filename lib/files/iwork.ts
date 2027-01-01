@@ -1,3 +1,4 @@
+import { textAllowance, type Allowance } from './allowance'
 import { objectsOf, type IwaObject, type Message } from './iwa'
 import { IworkText } from './iwork-text'
 import { once } from './lines'
@@ -22,14 +23,14 @@ export function readIwork(file: Uint8Array): Reading {
   const objects = objectsOf(Object.values(index ? unzipped(parts[index], (path) => path.endsWith('.iwa')) : parts))
   const document = objects.get(DOCUMENT)
   const sectionsOf = document?.type === PAGES ? pagesSections : document?.message.references(1).length ? sheetSections : slideSections
-  const sections = sectionsOf(objects)
+  const sections = sectionsOf(objects, textAllowance())
   return sections.length > 0 ? { sections } : previewOf(file)
 }
 
 type Objects = Map<number, IwaObject>
 
-function pagesSections(objects: Objects): Section[] {
-  const texts = new IworkText(objects, lineTable)
+function pagesSections(objects: Objects, allowed: Allowance): Section[] {
+  const texts = new IworkText(objects, allowed, lineTable)
   return textSections([
     ['', texts.of(objects.get(DOCUMENT)?.message.references(4)[0])],
     ['text boxes', texts.lying()],
@@ -39,9 +40,9 @@ function pagesSections(objects: Objects): Section[] {
   ])
 }
 
-function sheetSections(objects: Objects): Section[] {
-  const texts = new IworkText(objects, ({ name, rows }) => {
-    const text = tableText(rows)
+function sheetSections(objects: Objects, allowed: Allowance): Section[] {
+  const texts = new IworkText(objects, allowed, ({ name, rows }) => {
+    const text = tableText(rows, allowed)
     return text && `Table "${name}":\n${text}`
   })
   const sheets = objects.get(DOCUMENT)?.message.references(1) ?? []
@@ -52,8 +53,8 @@ function sheetSections(objects: Objects): Section[] {
   return textSections([...parts, ['comments', texts.comments()]])
 }
 
-function slideSections(objects: Objects): Section[] {
-  const texts = new IworkText(objects, lineTable)
+function slideSections(objects: Objects, allowed: Allowance): Section[] {
+  const texts = new IworkText(objects, allowed, lineTable)
   const slides = slidesOf(objects)
   const parts = slides.map((slide, n): [string, ...string[]] => {
     const words = [...slide.references(5), ...slide.references(7)].map((lying) => texts.of(lying)).filter(Boolean) // its title first

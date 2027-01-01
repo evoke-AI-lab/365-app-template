@@ -1,3 +1,4 @@
+import type { Allowance } from './allowance'
 import { Lines } from './lines'
 import type { Content } from './section'
 import type { XmlToken } from './xml'
@@ -16,39 +17,39 @@ const NOT_FOR_BROWSERS = /\.(svg|svm|emf|wmf)$|^ObjectReplacements\//i
 
 /** One text that is being made. A note has one of its own, because it stands in the middle of a paragraph. */
 type Flow = { contents: Content[]; lines: Lines; cells: number }
-const newFlow = (): Flow => ({ contents: [], lines: new Lines(), cells: 0 })
-
-function contentsOf(flow: Flow): Content[] {
-  const text = flow.lines.whole()
-  if (text) flow.contents.push({ text })
-  flow.lines = new Lines()
-  return flow.contents
-}
 
 /** Makes the text and the pictures of an OpenDocument text, of a slide, or of what lies on a sheet, from the tokens of its XML. */
 export class OpenBody {
-  private readonly main = newFlow()
-  private readonly beside = { notes: newFlow(), comments: newFlow() }
-  private readonly flows = [this.main]
+  private readonly main: Flow
+  private readonly beside: { notes: Flow; comments: Flow }
+  private readonly flows: Flow[]
   private readonly isText: boolean[] = [] // for each element that is open, whether what stands in it is text of a paragraph
   private readonly headings: number[] = [] // the levels of those that are open
   private readonly frames: { pictures: string[]; isRead: boolean }[] = []
   private hidden = 0
 
-  /** `wordsOf` gives those of a chart or a formula, which is a document of its own inside the file. */
-  constructor(private readonly wordsOf: (path: string) => string = () => '') {}
+  /**
+   * `allowed` is what the whole file may say. `wordsOf` gives the words of a chart or a formula, which is a document of its own
+   * inside the file.
+   */
+  constructor(private readonly allowed: Allowance, private readonly wordsOf: (path: string) => string = () => '') {
+    const flow = (): Flow => ({ contents: [], lines: new Lines(allowed), cells: 0 })
+    this.main = flow()
+    this.beside = { notes: flow(), comments: flow() }
+    this.flows = [this.main]
+  }
 
   get contents(): Content[] {
-    return contentsOf(this.main)
+    return this.contentsOf(this.main)
   }
 
   /** Footnotes, or the speaker's notes of a slide. */
   get notes(): Content[] {
-    return contentsOf(this.beside.notes)
+    return this.contentsOf(this.beside.notes)
   }
 
   get comments(): Content[] {
-    return contentsOf(this.beside.comments)
+    return this.contentsOf(this.beside.comments)
   }
 
   take(token: XmlToken): void {
@@ -61,6 +62,13 @@ export class OpenBody {
 
   private get flow(): Flow {
     return this.flows.at(-1)!
+  }
+
+  private contentsOf(flow: Flow): Content[] {
+    const text = flow.lines.whole()
+    if (text) flow.contents.push({ text })
+    flow.lines = new Lines(this.allowed)
+    return flow.contents
   }
 
   private open(name: string, attributes: Record<string, string>): void {
@@ -104,7 +112,7 @@ export class OpenBody {
   private picture(): void {
     const { pictures = [], isRead } = this.frames.pop() ?? {}
     const picture = pictures.find((path) => path && !NOT_FOR_BROWSERS.test(path)) ?? pictures.find(Boolean)
-    if (picture && !isRead) contentsOf(this.flow).push({ picture })
+    if (picture && !isRead) this.contentsOf(this.flow).push({ picture })
   }
 
   private object(path: string): void {

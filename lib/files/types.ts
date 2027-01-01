@@ -16,7 +16,7 @@ export type Attached = { step: Step; parts: ContentPart[] }
 export type Chosen = { file: File; path: string }
 
 /** Why a file cannot be read. lib/i18n.ts has the words for the visitor. */
-export type Why = 'empty' | 'unsupported' | 'sound' | 'google' | 'password' | 'damaged' | 'picture' | 'video'
+export type Why = 'empty' | 'unsupported' | 'sound' | 'google' | 'password' | 'tooLong' | 'damaged' | 'picture' | 'video'
 
 /** Thrown for a file that cannot be read. The others are read all the same. */
 export class FileProblem extends Error {

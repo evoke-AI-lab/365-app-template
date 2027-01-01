@@ -1,3 +1,4 @@
+import type { Allowance } from './allowance'
 import type { OfficePackage } from './office-package'
 import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, oneLine, shownBy, shownNumber, tableText, type Row, type Shown } from './table'
 import { tokensOf } from './xml'
@@ -8,7 +9,7 @@ export type Sheet = { name: string; text: string; drawings: string[] }
 export const WORKBOOK = 'xl/workbook.xml'
 
 /** The sheets of an Excel file in their order, each as a table. */
-export function sheetsOf(file: OfficePackage): Sheet[] {
+export function sheetsOf(file: OfficePackage, allowed: Allowance): Sheet[] {
   const named = file.named(WORKBOOK)
   const strings = sharedStrings(file.xml('xl/sharedStrings.xml'))
   const formats = formatsOf(file.xml('xl/styles.xml'))
@@ -19,7 +20,7 @@ export function sheetsOf(file: OfficePackage): Sheet[] {
     if (token.name === 'workbookPr' && /^(1|true)$/.test(token.attributes.date1904 ?? '')) day0 = DAY_0_MAC
     const path = token.name === 'sheet' ? named.get(token.attributes['r:id'] ?? '') : undefined
     if (!path) continue
-    const { text, drawings } = tableOf(file.xml(path), { strings, formats, day0 })
+    const { text, drawings } = tableOf(file.xml(path), { strings, formats, day0 }, allowed)
     const beside = file.named(path)
     sheets.push({ name: token.attributes.name ?? '', text, drawings: drawings.flatMap((id) => beside.get(id) ?? []) })
   }
@@ -27,7 +28,7 @@ export function sheetsOf(file: OfficePackage): Sheet[] {
 }
 
 /** The cells of a sheet, and the ids of its drawings. */
-function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: number }): { text: string; drawings: string[] } {
+function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: number }, allowed: Allowance): { text: string; drawings: string[] } {
   const rows: Row[] = []
   const drawings: string[] = []
   let cell: { type: string; shown: Shown } = { type: '', shown: null }
@@ -53,7 +54,7 @@ function tableOf(xml: string, how: { strings: string[]; formats: Shown[]; day0: 
       if (text) rows.at(-1)!.cells[column] = text
     }
   }
-  return { text: tableText(rows), drawings }
+  return { text: tableText(rows, allowed), drawings }
 }
 
 function written(value: string, { type, shown }: { type: string; shown: Shown }, { strings, day0 }: { strings: string[]; day0: number }): string {

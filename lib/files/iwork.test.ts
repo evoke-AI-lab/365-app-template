@@ -81,6 +81,10 @@ describe('a Pages document', () => {
     ])
   })
 
+  it('is too long when a table says a million columns, because each has a tab also where nothing is in it', () => {
+    expect(() => document(text(2, 'x'), ...table(10, 'T', 1_000_000, Array<null[]>(99).fill([]), {}))).toThrow(why('tooLong'))
+  })
+
   it('has a text that flows through several boxes once, and the caption of a picture only when it is shown', () => {
     const flowing = (id: number): Objects[number] => [id, 2011, { 1: { 1: {} }, 3: to(12), 4: to(13) }]
     const picture = (id: number, isHidden: number): Objects => [[id, 3005, { 1: { 11: to(id + 1), 13: isHidden } }], [id + 1, 633, { 1: { 1: {}, 4: to(id + 2) } }], text(id + 2, `caption ${isHidden}`)]

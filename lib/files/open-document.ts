@@ -1,4 +1,5 @@
 import { strFromU8 } from 'fflate'
+import { textAllowance, type Allowance } from './allowance'
 import { once } from './lines'
 import { OpenBody } from './open-body'
 import { openSheetSections } from './open-sheet'
@@ -15,31 +16,32 @@ export function readOpenDocument(file: Uint8Array): Reading {
   const content = xml('content.xml')
   if (!content) throw new FileProblem('damaged')
 
+  const allowed = textAllowance()
   const read = new Set<string>()
   const wordsOf = (path: string) => {
     if (read.has(path)) return ''
     read.add(path) // a file can name the same one a million times
-    return objectWords(xml(`${path}/content.xml`))
+    return objectWords(xml(`${path}/content.xml`), allowed)
   }
   const kind = /<office:(text|presentation|spreadsheet)[\s>]/.exec(content)?.[1]
   if (!kind) throw new FileProblem('unsupported')
   const sections = {
-    text: () => textSections(content, xml('styles.xml'), wordsOf),
-    presentation: () => slideSections(tokensOf(content), wordsOf),
-    spreadsheet: () => openSheetSections(tokensOf(content), wordsOf),
+    text: () => textSections(content, xml('styles.xml'), allowed, wordsOf),
+    presentation: () => slideSections(tokensOf(content), allowed, wordsOf),
+    spreadsheet: () => openSheetSections(tokensOf(content), allowed, wordsOf),
   }[kind as 'text' | 'presentation' | 'spreadsheet']()
   return { sections: sections.filter(({ contents }) => contents.length > 0), bytes: (path) => unzipped(file, (name) => name === path)[path] }
 }
 
-function bodyOf(xml: string, wordsOf?: (path: string) => string): OpenBody {
-  const body = new OpenBody(wordsOf)
+function bodyOf(xml: string, allowed: Allowance, wordsOf?: (path: string) => string): OpenBody {
+  const body = new OpenBody(allowed, wordsOf)
   for (const token of tokensOf(xml)) body.take(token)
   return body
 }
 
-function textSections(content: string, styles: string, wordsOf: (path: string) => string): Section[] {
-  const body = bodyOf(content, wordsOf)
-  const beside = once(textOf(bodyOf(styles).contents)) // the only paragraphs among the styles are those of the headers and footers
+function textSections(content: string, styles: string, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
+  const body = bodyOf(content, allowed, wordsOf)
+  const beside = once(textOf(bodyOf(styles, allowed).contents)) // the only paragraphs among the styles are those of the headers and footers
   return [
     { name: '', contents: body.contents },
     { name: 'headers and footers', contents: beside ? [{ text: beside }] : [] },
@@ -48,10 +50,10 @@ function textSections(content: string, styles: string, wordsOf: (path: string) =
   ]
 }
 
-function slideSections(tokens: Iterable<XmlToken>, wordsOf: (path: string) => string): Section[] {
+function slideSections(tokens: Iterable<XmlToken>, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
   const slides: OpenBody[] = []
   for (const token of tokens) {
-    if (token.kind === 'open' && token.name === 'page') slides.push(new OpenBody(wordsOf))
+    if (token.kind === 'open' && token.name === 'page') slides.push(new OpenBody(allowed, wordsOf))
     slides.at(-1)?.take(token)
   }
   return slides.map((slide, n) => {
@@ -61,14 +63,14 @@ function slideSections(tokens: Iterable<XmlToken>, wordsOf: (path: string) => st
 }
 
 /** The words and numbers of a chart, or a formula as LibreOffice writes it down for itself. */
-function objectWords(xml: string): string {
+function objectWords(xml: string, allowed: Allowance): string {
   let formula = ''
   let isChart = false
   for (const token of tokensOf(xml)) {
     if (token.kind === 'text' && token.inside === 'annotation') formula += token.text
     else if (token.kind === 'open' && token.name === 'chart') isChart = true
   }
-  const words = formula.trim() || textOf(bodyOf(xml).contents)
+  const words = formula.trim() || textOf(bodyOf(xml, allowed).contents)
   return words && `[${formula.trim() ? 'Formula' : isChart ? 'Chart' : 'Object'}: ${words}]`
 }
 

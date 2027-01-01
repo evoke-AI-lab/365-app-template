@@ -31,6 +31,12 @@ describe('readFiles', () => {
     expect(error).toBeUndefined()
   })
 
+  it('says of a text that no browser has room for that it is too long, and not that it is damaged', async () => {
+    const log = chosen('a.log', 'one line')
+    Object.defineProperty(log.file, 'size', { value: 600_000_000 })
+    expect((await read([log])).problems).toEqual([[1, 'tooLong']])
+  })
+
   it('reads an old Office file whatever its name says, and tells the AI that its pictures are missing', async () => {
     const { pieces, problems } = await read([chosen('note', fixture('note-textutil.doc'))])
     expect(pieces).toEqual([{ label: 'File 1', text: expect.stringContaining('實驗紀錄') }, { label: 'File 1: pictures and charts in it, if there are any, were not read' }])

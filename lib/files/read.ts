@@ -5,6 +5,8 @@ import { FileProblem, type Chosen, type Piece, type Why } from './types'
 
 /** A picture in a document with a side shorter than this is a bullet or a line, and says nothing. */
 const LEAST_SIDE = 24
+/** No browser has a string for much more than this. */
+const MOST_TEXT_BYTES = 500_000_000
 
 /** Thrown at the end when there was nothing to read in any of the files, so that nobody pays for an answer about nothing. */
 export class NothingToRead extends Error {}
@@ -48,6 +50,7 @@ export function labelOf(number: number, name: string, question: string): string 
 
 async function* readFile(file: File, label: string): AsyncGenerator<Piece> {
   const kind = kindOf(file.name, file.type, new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()))
+  if (kind === 'text' && file.size > MOST_TEXT_BYTES) throw new FileProblem('tooLong')
   if (kind === 'text') yield { label, text: decodeText(new Uint8Array(await file.arrayBuffer())) }
   else if (kind === 'picture') yield { label, picture: await (await import('./picture')).readPicture(file) }
   else if (kind === 'pdf') yield* (await import('./pdf')).readPdf(file, label)

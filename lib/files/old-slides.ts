@@ -1,3 +1,4 @@
+import { Allowance, textAllowance } from './allowance'
 import type { Bytes } from './bytes'
 import { textSections, type Section } from './section'
 import { FileProblem } from './types'
@@ -23,10 +24,10 @@ export function oldSlideSections(file: Bytes, user: Bytes | undefined): Section[
   if (!user) throw new FileProblem('damaged')
   if (user.u32(12) === LOCKED) throw new FileProblem('password')
   // Each part has a place of its own, so all of them together are not longer than the file. In a broken one they could be.
-  let left = file.length
+  const read = new Allowance(file.length)
   const claimed = (at: number | undefined, kind: number) => {
     const part = partAt(file, at, kind)
-    if ((left -= HEAD + part.length) < 0) throw new FileProblem('damaged')
+    read.take(HEAD + part.length)
     return part
   }
 
@@ -35,7 +36,8 @@ export function oldSlideSections(file: Bytes, user: Bytes | undefined): Section[
   const listed = (which: number) => parts.filter(({ kind, number }) => kind === LIST && number === which).flatMap((part) => listedIn(file, part))
   const slides = listed(SLIDES)
   const notes = new Map(listed(NOTES_PAGES).map((page) => [page.id, page]))
-  const textsOf = (page: Listed, kind: number) => pageText(file, claimed(places.get(page.place), kind), page.texts)
+  const allowed = textAllowance()
+  const textsOf = (page: Listed, kind: number) => pageText(file, claimed(places.get(page.place), kind), page.texts, allowed)
   return textSections(slides.map((slide, n) => {
     const { text, notes: id } = textsOf(slide, SLIDE)
     const page = notes.get(id)
@@ -96,17 +98,22 @@ function listedIn(file: Bytes, list: Part): Listed[] {
 }
 
 /** The texts of one page in the order of its shapes, and the number of its notes. A title may be kept in the list of all slides. */
-function pageText(file: Bytes, page: Part, kept: string[]): { text: string; notes: number } {
+function pageText(file: Bytes, page: Part, kept: string[], allowed: Allowance): { text: string; notes: number } {
   const lines: string[] = []
+  // A text that is kept in the list is there once, and a page can name it as often as it likes.
+  const add = (text: string) => {
+    allowed.take(text.length + 1)
+    lines.push(text)
+  }
   const used = new Set<number>()
   let notes = 0
   for (const part of partsIn(file, page, true)) {
-    if (part.kind === TEXT || part.kind === NARROW_TEXT) lines.push(textOf(file, part))
+    if (part.kind === TEXT || part.kind === NARROW_TEXT) add(textOf(file, part))
     else if (part.kind === SLIDE_HEAD && page.kind === SLIDE) notes = file.u32(part.at + 16)
     else if (part.kind === TEXT_IN_LIST) {
       const n = file.u32(part.at)
       used.add(n)
-      lines.push(kept[n] ?? '')
+      add(kept[n] ?? '')
     }
   }
   const said = new Set(lines)

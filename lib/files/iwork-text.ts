@@ -1,3 +1,4 @@
+import type { Allowance } from './allowance'
 import type { IwaObject, Message } from './iwa'
 import { IworkTables, type Table } from './iwork-table'
 
@@ -17,8 +18,12 @@ export class IworkText {
   private readonly tables: IworkTables
   private depth = 0
 
-  /** `written` says how a table is given. */
-  constructor(private readonly objects: Map<number, IwaObject>, private readonly written: (table: Table) => string) {
+  /** `allowed` is what the whole file may say, and `written` says how a table is given. */
+  constructor(
+    private readonly objects: Map<number, IwaObject>,
+    private readonly allowed: Allowance,
+    private readonly written: (table: Table, allowed: Allowance) => string,
+  ) {
     this.tables = new IworkTables(objects, (id) => this.of(id))
   }
 
@@ -57,7 +62,7 @@ export class IworkText {
     if (type === PLACE_FOR_TEXT) return this.shape(message.message(1))
     if (type === GROUP) return message.references(2).map((id) => this.of(id)).filter(Boolean).join('\n')
     const table = type === TABLE ? this.tables.of(message) : undefined
-    return table ? this.written(table) : ''
+    return table ? this.written(table, this.allowed) : ''
   }
 
   /** The title and the caption of a picture, a table or a box, when they are shown. */
@@ -79,6 +84,7 @@ export class IworkText {
   /** A text with the tables that stand in it, and without what somebody deleted while changes were followed. */
   private text(message: Message): string {
     const all = message.text(3)
+    this.allowed.take(all.length)
     const objects = new Map(this.runs(message, 9))
     const shown = (from: number, to: number) =>
       all.slice(from, to).replace(OBJECT, (_, at: number) => this.inText(objects.get(from + at))).replace(LINE_END, '\n')

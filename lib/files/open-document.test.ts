@@ -92,12 +92,20 @@ describe('an OpenDocument spreadsheet', () => {
     ])
   })
 
-  it('does not write out a million empty rows, and is damaged when it says more cells than any sheet has', () => {
-    const row = (times: number, cells: string) => `<table:table-row table:number-rows-repeated="${times}">${cells}</table:table-row>`
-    const cell = (times: number, text: string) => `<table:table-cell table:number-columns-repeated="${times}">${text && `<text:p>${text}</text:p>`}</table:table-cell>`
-    const sheet = (rows: string) => made('spreadsheet', `<table:table table:name="S">${rows}</table:table>`)
+  const row = (times: number, cells: string) => `<table:table-row table:number-rows-repeated="${times}">${cells}</table:table-row>`
+  const cell = (times: number, text: string) => `<table:table-cell table:number-columns-repeated="${times}">${text && `<text:p>${text}</text:p>`}</table:table-cell>`
+  const sheet = (rows: string, times = 1) => made('spreadsheet', `<table:table table:name="S">${rows}</table:table>`.repeat(times))
+
+  it('does not write out a million empty rows, and is damaged when it has more columns than any sheet', () => {
     expect(linesOf(sheet(row(1_048_570, cell(16_384, '')) + row(1, cell(2, '') + cell(1, 'x') + cell(16_381, '')) + row(5, cell(16_384, ''))))).toEqual(['\tA\tB\tC', '1048571\t\t\tx'])
-    for (const rows of [row(1_048_576, cell(16_384, 'x')), row(1, cell(1e15, 'x')), row(1e15, cell(1, 'x')), row(1, cell(1e9, '') + cell(1, 'x'))]) expect(() => sheet(rows)).toThrow(why('damaged'))
+    for (const rows of [row(1, cell(1e15, 'x')), row(1, cell(1e9, '') + cell(1, 'x'))]) expect(() => sheet(rows)).toThrow(why('damaged'))
+  })
+
+  it('is too long when it says more cells than a browser has room for, or the same long text in many small sheets', () => {
+    for (const rows of [row(1_048_576, cell(16_384, 'x')), row(1e15, cell(1, 'x'))]) expect(() => sheet(rows)).toThrow(why('tooLong'))
+    const long = row(20_000, cell(1, 'x'.repeat(1000)))
+    expect(sheet(long, 2)).toHaveLength(2)
+    expect(() => sheet(long, 50)).toThrow(why('tooLong'))
   })
 
   it('shows a remark, a hidden copy of another file and the text of a shape for what they are', () => {

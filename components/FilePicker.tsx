@@ -12,6 +12,7 @@ const WHY: Record<Why, Key> = {
   sound: 'whySound',
   google: 'whyGoogle',
   password: 'whyPassword',
+  tooLong: 'whyTooLong',
   damaged: 'whyDamaged',
   picture: 'whyPicture',
   video: 'whyVideo',

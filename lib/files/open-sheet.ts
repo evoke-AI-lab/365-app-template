@@ -1,3 +1,4 @@
+import { cellAllowance, type Allowance } from './allowance'
 import { NOT_TEXT, OpenBody, oneSpace, spaces } from './open-body'
 import type { Section } from './section'
 import { oneLine, percent, shownNumber, tableText, type Row } from './table'
@@ -6,19 +7,17 @@ import type { XmlToken } from './xml'
 
 /** As many columns as Excel and LibreOffice have. What stands further on is an error in the file. */
 const MOST_COLUMNS = 16_384
-/** What is repeated stands once in the file, so a small one can say more cells than any memory has room for. */
-const MOST_CELLS = 5_000_000
 
 type Cell = { attributes: Record<string, string>; text: string }
 
 /** The sheets of an OpenDocument spreadsheet in their order, each as a table, and after it what lies on the sheet. */
-export function openSheetSections(tokens: Iterable<XmlToken>, wordsOf: (path: string) => string): Section[] {
+export function openSheetSections(tokens: Iterable<XmlToken>, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
   const sections: Section[] = []
-  const cells = { left: MOST_CELLS }
+  const cells = cellAllowance()
   let sheet: OpenSheet | null = null
   let tables = 0 // a cell may have a table of its own
   for (const token of tokens) {
-    if (token.kind === 'open' && token.name === 'table' && tables++ === 0) sheet = new OpenSheet(token.attributes['table:name'] ?? '', cells, wordsOf)
+    if (token.kind === 'open' && token.name === 'table' && tables++ === 0) sheet = new OpenSheet(token.attributes['table:name'] ?? '', cells, allowed, wordsOf)
     else if (token.kind === 'close' && token.name === 'table' && --tables === 0) {
       if (sheet && !sheet.isOfAnotherFile) sections.push(sheet.section)
       sheet = null
@@ -37,12 +36,12 @@ class OpenSheet {
   private cell: Cell | null = null
   private isParagraph = false
 
-  constructor(private readonly name: string, private readonly cells: { left: number }, wordsOf: (path: string) => string) {
-    this.drawn = new OpenBody(wordsOf)
+  constructor(private readonly name: string, private readonly cells: Allowance, private readonly allowed: Allowance, wordsOf: (path: string) => string) {
+    this.drawn = new OpenBody(allowed, wordsOf)
   }
 
   get section(): Section {
-    const text = tableText(this.rows)
+    const text = tableText(this.rows, this.allowed)
     return { name: `sheet "${this.name}"`, contents: [...(text ? [{ text }] : []), ...this.drawn.contents] }
   }
 
@@ -83,8 +82,8 @@ class OpenSheet {
     const times = count(this.cell.attributes['table:number-columns-repeated'])
     const text = written(this.cell)
     if (text) {
-      this.use(times)
       if (row.column + times > MOST_COLUMNS) throw new FileProblem('damaged')
+      this.cells.take(times)
       for (let n = 0; n < times; n++) row.cells[row.column + n] = text
       row.filled += times
     }
@@ -95,15 +94,10 @@ class OpenSheet {
   private endRow(): void {
     const { number, times, cells, filled } = this.row
     if (filled > 0) {
-      this.use(filled * times)
+      this.cells.take(filled * times)
       for (let n = 0; n < times; n++) this.rows.push({ number: String(number + n), cells })
     }
     this.row = { number: number + times, times: 1, cells: [], column: 0, filled: 0 }
-  }
-
-  private use(cells: number): void {
-    this.cells.left -= cells
-    if (this.cells.left < 0) throw new FileProblem('damaged')
   }
 }
 

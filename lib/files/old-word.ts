@@ -1,3 +1,4 @@
+import { textAllowance, type Allowance } from './allowance'
 import type { Bytes } from './bytes'
 import { Lines, once } from './lines'
 import { marksOf, type Paragraph } from './old-word-marks'
@@ -33,8 +34,9 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
 
   const list = (n: number) => table.within(word.u32(LISTS + n * 8), word.u32(LISTS + n * 8 + 4))
   const all = textOf(word, list(PIECES), marksOf(word, { characters: list(CHARACTERS), paragraphs: list(PARAGRAPHS) }, stream('Data')))
+  const allowed = textAllowance()
   let from = 0
-  const parts = Object.fromEntries(PARTS.map((name, n) => [name, readable(all.slice(from, (from += word.u32(COUNTS + n * 4))))])) as Record<(typeof PARTS)[number], string>
+  const parts = Object.fromEntries(PARTS.map((name, n) => [name, readable(all.slice(from, (from += word.u32(COUNTS + n * 4))), allowed)])) as Record<(typeof PARTS)[number], string>
   return textSections([
     ['', parts.text],
     ['text boxes', parts.boxes],
@@ -92,8 +94,8 @@ const SOUNDED = /^\s*EQ .*\\o\\a\w+\(\\s\\up\s*\d+\(.*?\)[,;](.*)\)\s*$/
 const MOST_SOUNDED = 500
 
 /** The text of one part, with what fields say and not how they are made. */
-function readable(part: string): string {
-  const lines = new Lines()
+function readable(part: string, allowed: Allowance): string {
+  const lines = new Lines(allowed)
   const fields: boolean[] = [] // for each field that is open, whether its code is being read, and not its result
   let codes = 0
   let code = ''

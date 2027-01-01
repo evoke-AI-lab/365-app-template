@@ -75,6 +75,11 @@ describe('an old Excel file', () => {
     expect(textOf(file)).toEqual([['sheet "分數"', ['\tA', '1\t分數']]])
   })
 
+  it('is too long when each of its rows has one cell far to the right, and so sixty thousand empty ones', () => {
+    const cells = Array.from({ length: 900 }, (_, row) => record(0x0203, ...u16(row, 60_000, 0), ...f64(1))).flat()
+    expect(() => read(book([], cells))).toThrow(expect.objectContaining({ why: 'tooLong' }))
+  })
+
   it('that somebody locked, or that is broken, says so', () => {
     expect(() => read(book(record(0x2f, ...u16(1, 1)), []))).toThrow(expect.objectContaining({ why: 'password' }))
     const damaged = expect.objectContaining({ why: 'damaged' })
