@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, partsOf, shownBy, shownNumber } from './number-format'
 
 const shown = (number: number, code: string, day0 = DAY_0) => shownNumber(number, shownBy(code), day0)
@@ -45,17 +45,24 @@ describe('a number in a cell of Excel', () => {
   })
 
   it('is understood in one walk through its format, because a small file can have half a million of the longest', () => {
-    for (const some of ['[', '"', '[h', '[$', '\\', 'm', 'h:', 'm:', 's.0', ';']) {
-      const code = some.repeat(255).slice(0, 255)
-      let looks = 0
+    /** How many letters are looked at: each that is taken from the format, and the whole text that an expression is given, each time. */
+    const looksAt = (code: string) => {
+      let taken = 0
       const letters = function* () {
         for (const letter of code) {
-          looks++
+          taken++
           yield letter
         }
       }
-      expect(partsOf(letters()), some).toEqual(partsOf(code))
-      expect(looks, some).toBe(255)
+      const searches = vi.spyOn(RegExp.prototype, 'exec') // every other way to use an expression comes to this one
+      partsOf(letters())
+      const given = searches.mock.calls.reduce((sum, [text]) => sum + text.length, 0)
+      searches.mockRestore()
+      return taken + given
+    }
+    // An expression that is given the whole format once makes it twice its length, and one that goes on from each letter the square of it.
+    for (const some of ['[', '"', '[h', '[$', '\\', 'm', 'h:', 'm:', 's.0', ';', '[h]', '[Red]', '[$-404]', '"m"']) {
+      for (const length of [120, 240]) expect(looksAt(some.repeat(length).slice(0, length)), `${some} ${length}`).toBeLessThan(2 * length)
     }
   })
 
