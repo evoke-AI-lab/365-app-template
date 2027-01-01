@@ -25,6 +25,11 @@ export class Bytes {
     return this.view.getUint32(this.place(at, 4), true)
   }
 
+  /** None in a file is so large that it could not be counted to. */
+  u64(at: number): number {
+    return this.u32(at) + this.u32(at + 4) * 2 ** 32
+  }
+
   i32(at: number): number {
     return this.view.getInt32(this.place(at, 4), true)
   }
