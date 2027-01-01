@@ -30,6 +30,14 @@ describe('objectsOf', () => {
     expect(objectsOf([framed(packed)]).get(5)!.message.text(3)).toBe('ab'.repeat(8))
   })
 
+  it('is too long for a browser when it has millions of values with nothing in them, each of two bytes', () => {
+    const empty = new Uint8Array(12_000_000)
+    for (let at = 0; at < empty.length; at += 2) empty[at] = 10 // field 1, and 0 bytes
+    const [{ message }] = objectsOf([iwa([[1, 1, { 2: empty }]])]).values()
+    expect(() => message.message(2)!.message(1)).toThrow(expect.objectContaining({ why: 'tooLong' }))
+    expect(() => objectsOf([block(new Uint8Array(6_000_000))])).toThrow(expect.objectContaining({ why: 'tooLong' }))
+  })
+
   it('ends at a length, a place or a number that cannot be', () => {
     const whole = iwa([[1, 1, { 3: 'text' }]])
     const broken = {

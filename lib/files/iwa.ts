@@ -1,3 +1,4 @@
+import { Allowance, MOST_UNPACKED_BYTES } from './allowance'
 import { Bytes } from './bytes'
 import { FileProblem } from './types'
 
@@ -6,21 +7,26 @@ export type IwaObject = { type: number; message: Message }
 
 /** Three bytes can stand for 64, and no more. What says that it becomes longer than this is broken. */
 const MOST_TIMES = 22
-/** Far more than any document has. */
-const MOST_BYTES = 500_000_000
+/**
+ * A value takes two bytes of the file and fifty of memory, so they are counted too. The largest template of Apple has 19,000,
+ * and a table about ten for each row.
+ */
+const MOST_VALUES = 5_000_000
 
 /** The objects in the `.iwa` parts of a file, by the numbers with which they name each other, in their order. Throws `FileProblem`. */
 export function objectsOf(parts: Uint8Array[]): Map<number, IwaObject> {
   const objects = new Map<number, IwaObject>()
-  let left = MOST_BYTES
+  const values = new Allowance(MOST_VALUES, 'tooLong')
+  let left = MOST_UNPACKED_BYTES
   for (const part of parts) {
     const all = unpacked(new Reader(new Bytes(part)), left)
     left -= all.length
     for (const reader = new Reader(new Bytes(all)); !reader.isAtEnd; ) {
-      const head = new Message(reader.bytes(reader.number()))
+      values.take(1)
+      const head = new Message(reader.bytes(reader.number()), values)
       // More than one message only says what an older version of the program would not know.
       for (const [n, about] of head.messages(2).entries()) {
-        const message = new Message(reader.bytes(about.number(3) ?? 0))
+        const message = new Message(reader.bytes(about.number(3) ?? 0), values)
         if (n === 0) objects.set(head.number(1) ?? 0, { type: about.number(1) ?? 0, message })
       }
     }
@@ -32,7 +38,8 @@ export function objectsOf(parts: Uint8Array[]): Map<number, IwaObject> {
 export class Message {
   private read: Map<number, (number | Bytes)[]> | null = null
 
-  constructor(private readonly all: Bytes) {}
+  /** `allowed` counts the values of the whole file. */
+  constructor(private readonly all: Bytes, private readonly allowed: Allowance) {}
 
   number(field: number): number | undefined {
     return this.values(field).find((value) => typeof value === 'number')
@@ -47,7 +54,7 @@ export class Message {
   }
 
   messages(field: number): Message[] {
-    return this.values(field).flatMap((value) => (typeof value === 'number' ? [] : new Message(value)))
+    return this.values(field).flatMap((value) => (typeof value === 'number' ? [] : new Message(value, this.allowed)))
   }
 
   text(field: number): string {
@@ -64,6 +71,7 @@ export class Message {
     if (!this.read) {
       this.read = new Map()
       for (const reader = new Reader(this.all); !reader.isAtEnd; ) {
+        this.allowed.take(1)
         const key = reader.number()
         const value = reader.value(key % 8)
         const same = this.read.get(Math.floor(key / 8))
@@ -134,7 +142,7 @@ function unpacked(reader: Reader, most: number): Uint8Array {
     if (reader.whole(1) !== 0) throw new FileProblem('damaged')
     const block = unpackedBlock(new Reader(reader.bytes(reader.whole(3))))
     blocks.push(block)
-    if ((length += block.length) > most) throw new FileProblem('damaged')
+    if ((length += block.length) > most) throw new FileProblem('tooLong')
   }
   const all = new Uint8Array(length)
   let at = 0
