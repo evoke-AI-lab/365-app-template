@@ -1020,6 +1020,8 @@ describe('keepWork with the user\'s 365 account', () => {
     at365.there = { text: 'new form', mark: 'later' }
     const { work, show, text } = page(browser, at365)
     await work.open((kept, instead) => (kept === 'new form' ? notThisVersion() : show(kept, instead)))
+    await settled()
+    expect(work.state()).toBe('two')
     await work.choose('account')
     expect([text(), browser.there?.text, at365.there.text, work.state()]).toEqual(['old form', 'old form', 'new form', 'two'])
   })
