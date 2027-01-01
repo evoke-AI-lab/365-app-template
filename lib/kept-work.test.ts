@@ -484,6 +484,16 @@ describe('keepWork with the user\'s 365 account', () => {
     expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal, and more', 'account'])
   })
 
+  it('a yes to removing the copy here deletes no last copy, when the account has lost its own between the question and the yes', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365), asked = work.button()
+    at365.there = null
+    write('a goal, and more')
+    await halfAMinute()
+    expect([asked, work.button()]).toEqual(['forgetHere', 'forget'])
+    await work.turnOff(asked)
+    expect([browser.there?.text, work.state()]).toEqual(['a goal, and more', 'kept'])
+  })
+
   it('a copy that was on its way does not turn work of this device into work for the account', async () => {
     const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
     write('a goal')
