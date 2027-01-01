@@ -37,7 +37,7 @@ pnpm dev
 2. 學生用另一個視窗打開[第二步](http://localhost:3651/?ddstep=2#G16)，保留 3 × 5 的菜圃，再加闊一米。比較 15 和 16 平方米。老師切換投影片，學生仍看見獲派的問題。
 3. 學生把觀察加入回應，寫一句自己的解釋，再下載功課 PDF。教師可以直接閱讀，或匯入原檔與另一個答案並排比較。只傳送題號和步驟的連結不會代交功課。跨裝置派題要用學生可連線且有權進入的網址。
 4. 作品要留待下次編輯時，另行儲存 `.dd365` 作品檔。分別取消作品及 PDF 下載，離頁提示應保留。找到正確檔案後才確認，確認其中一份不應清除另一份的提示。改動後要再儲存。關閉分頁或裝置斷電仍可能遺失未儲存資料。
-5. 按「在這部裝置保留」，改一步，關閉分頁再打開，作品應自動出現。用兩個分頁先後改動，後改的一頁應提示不再自動保留。按「不再保留」後重新載入，頁面應回到最初的樣子。給老師的回應不會保留。
+5. 按「在這部裝置保留」，改一步，關閉分頁再打開，作品應自動出現。用兩個分頁先後改動，後改的一頁應提示不再自動保留。按「不再保留」後重新載入，頁面應回到最初的樣子。給老師的回應不會保留。在 365 之下，如果超級管理員在入口網站的 App 表格勾選了保留用戶的作品，按鈕會是「在這部裝置及 365 帳戶保留」，同一用戶在另一部裝置打開時也會看到作品；兩部裝置的作品不同時，頁面會請用戶選擇繼續使用哪一份。停止保留後，如果 365 帳戶內仍有作品，頁面會有兩個按鈕：再次保留，或從帳戶刪除。本機試用沒有入口網站，看不到這部分。
 
 | 手機上選路 | 在分鏡中加入停頓 | 分辨零和未量度 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ pnpm dev
 | --- | --- | --- |
 | 雙語題目、引導及教案 | `lib/i18n.ts` 的 `activity` | 兩個情境各有預測、操作、說明、學習成果及 5／10／20 分鐘安排。每個情境有追問和課末檢查。 |
 | 學科模型及畫面 | `lesson/profile.mjs`、`lesson/drawing.mjs`、`lesson/activity.css` | `initial` 和 `valid` 定義合法作品。`change` 實作規則。`render` 繪圖。`reading` 只傳遞學生選擇加入的簡短觀察。 |
-| 操作、作品及派題 | `lesson/activity.mjs`、`lesson/work.mjs`、`lesson/room/` | 維持復原、重做、收據和版本檢查。課堂步驟及學生回答各自保存。不要把輸入內容放入網址。只有用戶選擇保留的作品可以留在瀏覽器，並只經 `lib/kept-work.ts`。 |
+| 操作、作品及派題 | `lesson/activity.mjs`、`lesson/work.mjs`、`lesson/room/` | 維持復原、重做、收據和版本檢查。課堂步驟及學生回答各自保存。不要把輸入內容放入網址。只有用戶選擇保留的作品可以留在瀏覽器和用戶的 365 帳戶，並只經 `lib/kept-work.ts`，由 `lib/browser-shelf.ts` 和 `lib/portal-shelf.ts` 存放。 |
 | 圖示、名稱、來源 | `lesson/resources/app-icon.svg`、`365.json` | 先換上自己的圖示、名稱、學段、作者、授權、實際原始碼網址及預覽圖。登記前核對兩種語言。 |
 | 測試 | `app/profile.test.ts`、`app/classroom.test.ts` | 故意使用錯誤檔案、舊收據或不合法的操作，核對進度是否保留。 |
 
@@ -81,12 +81,12 @@ Use the existing demo when you only need the base app. To start a classroom acti
 
 Open the [teacher plan](http://localhost:3651/?prepare=20#G16) and assign step two. In a separate [student window](http://localhost:3651/?ddstep=2#G16), keep a 3 by 5 garden and increase the width by one metre. Ask why 15 square metres became 16 with the same fence. Advance the board and check that the pupil is still answering the assigned prompt. Repeat with the other preset. Use a reachable, authorised host for another device.
 
-Students choose which observation to include. A response PDF can be read directly or returned through a school channel for side-by-side discussion. An editable `.dd365` project is separate. Cancel each download and check the leave warning. Confirm a copy only after finding it. Further edits invalidate the receipt. Work stays in the tab, with no background submission, unless the user presses “Keep on this device”: then it is back on the next visit in the same browser. Try that too, with a reload, with two tabs, and with “Stop keeping”. A response to the teacher is never kept.
+Students choose which observation to include. A response PDF can be read directly or returned through a school channel for side-by-side discussion. An editable `.dd365` project is separate. Cancel each download and check the leave warning. Confirm a copy only after finding it. Further edits invalidate the receipt. Work stays in the tab, with no background submission, unless the user presses “Keep on this device”: then it is back on the next visit in the same browser. Try that too, with a reload, with two tabs, and with “Stop keeping”. A response to the teacher is never kept. Under 365, when a super admin has ticked in the app's form at the portal that users' work is kept there, the button is “Keep here and in my 365 account”, and the same user finds the work on another device. When the two devices differ, the page asks which work to go on with. Who stops while the account still has work gets two buttons: to keep it again, or to delete it there. A local trial has no portal and does not show this.
 
 ### Author and verify
 
 - Author two bilingual activities and the 5, 10 and 20 minute plans in `lib/i18n.ts`. Include a prediction, an observable change, an explanation, a follow-up and an exit check. Use `lesson/profile.mjs` for the subject rule, renderer and observation. Keep its state bounded and validated. Test it in `app/profile.test.ts`.
-- The generated `lesson/activity.mjs`, `lesson/work.mjs` and `lesson/room/` coordinate undo, file receipts, projection, pinned assignments and PDF returns. Exercise the contract in `app/classroom.test.ts`. Keep tokens server-side, leave private data out of links and browser storage, let `lib/kept-work.ts` alone open that storage, and respect the configured base path.
+- The generated `lesson/activity.mjs`, `lesson/work.mjs` and `lesson/room/` coordinate undo, file receipts, projection, pinned assignments and PDF returns. Exercise the contract in `app/classroom.test.ts`. Keep tokens server-side, leave private data out of links and browser storage, let `lib/browser-shelf.ts` alone open that storage and `lib/portal-shelf.ts` alone call the portal's store, and respect the configured base path.
 - Review `365.json`, including the actual source URL, levels, media, credits and rights. Choose the slug before registration. Keep it, the work key and task codes stable. `--day` changes the display label only. Omit it until a day is assigned. The portal owns the release schedule in Hong Kong time.
 - Run the verification block above. Test a signed-in task, real touch devices, keyboard, assistive technology, projection and print. Use synthetic work for reviews and obtain owner approval before merging.
 - For future projects, change [the example profiles](profiles/), [shared classroom](starter/lesson/), [copy](desk.ts.in) or [generator](../scripts/classroom.mjs) here. Existing projects keep their own code. Port fixes by review branch and never overwrite a classroom project.

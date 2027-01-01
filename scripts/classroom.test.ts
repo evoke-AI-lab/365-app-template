@@ -75,10 +75,13 @@ describe('classroom defaults', () => {
     for (const name of ['rules.test.ts', '.cursor/rules/365-app.mdc', 'lib/ai-route.ts', 'lib/ai-route.test.ts',
       'lib/use-answer.ts', 'lib/use-answer.test.ts', 'components/AiNotice.tsx', 'components/AiNotice.test.ts',
       'components/FilePicker.tsx', 'scripts/pdfjs.mjs', 'lib/files/read.ts', 'lib/files/read.test.ts',
-      'lib/place.ts', 'lib/kept-work.ts', 'lib/kept-work.test.ts']) {
+      'lib/place.ts', 'lib/kept-work.ts', 'lib/kept-work.test.ts', 'lib/browser-shelf.ts', 'lib/browser-shelf.test.ts',
+      'lib/portal-shelf.ts', 'lib/portal-shelf.test.ts']) {
       expect(existsSync(join(target, name))).toBe(existsSync(name))
       if (existsSync(name)) expect(read(target, name)).toEqual(read('.', name))
     }
+    const letter = 'lib/files/fixtures/letter-word.doc' // no text, so it has to come along byte by byte
+    expect(readFileSync(join(target, letter)).equals(readFileSync(letter))).toBe(true)
     expect(existsSync(join(target, 'app/api/chat/route.ts'))).toBe(false)
     const rules = read(target, 'AGENTS.md')
     for (const left of ['Replace the demo:', 'pnpm classroom lab', 'scripts/classroom.mjs']) expect(rules).not.toContain(left)

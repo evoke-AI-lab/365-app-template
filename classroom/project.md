@@ -12,7 +12,7 @@ pnpm dev
 2. 開啟[教師備課](http://localhost:3651/?prepare=20#PRESET1)，選 5、10 或 20 分鐘，預覽教案，再投影第二步。
 3. 用獨立視窗開啟[學生任務](http://localhost:3651/?ddstep=2#PRESET1)。學生保留原題並獨立操作。老師翻頁不會改變學生的答案。只有公開可達的網址才適合製作二維碼。
 4. 「檔案」可儲存能繼續編輯的作品。取消下載後離頁仍應有提示。找到檔案後才確認。作答的 PDF 可自行交給老師，在教師頁匯入比較。編輯中的作品不會自動交回。
-5. 示範數據留在本頁。清除、關閉、系統回收分頁或當機有機會遺失未儲存工作。離頁提示不能取代儲存。在自己的裝置上可按「在這部裝置保留」，下次在同一瀏覽器打開時作品仍在；瀏覽器可能會清除它，所以仍要另存作品檔。共用裝置上不要使用，並請妥善處理下載的檔案。
+5. 示範數據留在本頁。清除、關閉、系統回收分頁或當機有機會遺失未儲存工作。離頁提示不能取代儲存。在自己的裝置上可按「在這部裝置保留」，下次在同一瀏覽器打開時作品仍在。在 365 之下，如果超級管理員在入口網站的 App 表格勾選了保留用戶的作品，按鈕會是「在這部裝置及 365 帳戶保留」，同一用戶在另一部裝置打開時也會看到作品。瀏覽器可能會清除它，所以仍要另存作品檔。共用裝置上不要使用，並請妥善處理下載的檔案。
 
 ## 修改活動
 
@@ -30,7 +30,7 @@ This example needs Node.js 24 and pnpm 10. It needs no AI key or sign-in. Run th
 2. In the [teacher view](http://localhost:3651/?prepare=20#PRESET1), select 5, 10 or 20 minutes. Check the plan and project step two.
 3. Open the [student task](http://localhost:3651/?ddstep=2#PRESET1) in another window. A task stays on its assigned step. Only reachable hosts offer a scannable link.
 4. Files saves editable work. Cancel a download and check that leaving still prompts. Confirm only after finding the file. The student can return a separate response PDF for the teacher to import. No automatic collection or remote screen control takes place.
-5. Save before leaving or handing over a shared device. A closed or evicted tab can lose unsaved work. On your own device, “Keep on this device” brings the work back in the same browser. The browser may clear it, so save a file as well. Take care of downloaded files.
+5. Save before leaving or handing over a shared device. A closed or evicted tab can lose unsaved work. On your own device, “Keep on this device” brings the work back in the same browser. Under 365, when a super admin has ticked “Keeps users' work at the portal” in the app's form, the button is “Keep here and in my 365 account”, and the same user finds the work on another device too. The browser may clear it, so save a file as well. Take care of downloaded files.
 
 ## Extend the example
 

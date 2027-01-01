@@ -37,7 +37,7 @@ export class AiError extends Error {
 export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'low' | 'high' | 'original' } }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | ContentPart[] }
 
-/** Both are required, because each answer costs the user something. */
+/** `maxTokens` and `signal` are required, because each answer costs the user something. */
 type Options = {
   /**
    * The longest answer, in tokens. Sent as `max_completion_tokens`, because newer OpenAI models refuse the old `max_tokens`. A
@@ -51,15 +51,22 @@ type Options = {
    * keeps a call cheap there.
    */
   signal: AbortSignal
+  /**
+   * The model to ask the portal for, by the portal's name for it. The app gets it when a super admin has ticked it for this app
+   * and it is switched on; otherwise the app's default in the portal, or else the portal's. The app is not told which model
+   * answered: `streamChat` gives the text, `chatJson` what `read` returns. An empty string counts as not given. Standalone it is
+   * not looked at: `AI_MODEL` decides there, because the portal's names mean nothing to another provider.
+   */
+  model?: string
 }
 
 /**
  * Ask the AI and get its answer as a stream of UTF-8 text, as it is written. Throws `AiError`. Cancelling the stream, or
  * aborting `signal`, ends the call.
  */
-export async function streamChat(user: AppUser, messages: ChatMessage[], { maxTokens, signal }: Options): Promise<ReadableStream<Uint8Array>> {
+export async function streamChat(user: AppUser, messages: ChatMessage[], { maxTokens, signal, model }: Options): Promise<ReadableStream<Uint8Array>> {
   const cancelled = new AbortController()
-  const res = await callAi(user, { messages, stream: true }, { maxTokens, signal: AbortSignal.any([signal, cancelled.signal]) })
+  const res = await callAi(user, { messages, stream: true }, { maxTokens, model, signal: AbortSignal.any([signal, cancelled.signal]) })
   if (!res.body) throw new AiError('upstream_error', 'The AI service answered without a body.')
 
   const reader = res.body.pipeThrough(sseToText()).getReader()
@@ -115,17 +122,17 @@ const parseJson = (text: unknown): unknown => {
 
 /**
  * The one place that calls an AI service. Under the portal that is the portal's AI gateway, with the user's identity token: the
- * portal chooses the model, holds the key and counts the use. Standalone it is your own OpenAI-compatible service (AI_BASE_URL,
- * AI_API_KEY, AI_MODEL). Gives an answer that is ok, or throws `AiError`.
+ * portal decides the model (a call may name one), holds the key and counts the use. Standalone it is your own
+ * OpenAI-compatible service (AI_BASE_URL, AI_API_KEY, AI_MODEL). Gives an answer that is ok, or throws `AiError`.
  */
-async function callAi(user: AppUser, body: { messages: ChatMessage[]; stream: boolean; response_format?: object }, { maxTokens, signal }: Options): Promise<Response> {
+async function callAi(user: AppUser, body: { messages: ChatMessage[]; stream: boolean; response_format?: object }, { maxTokens, signal, model }: Options): Promise<Response> {
   const { url, key, own, detail } = target(user)
   let res: Response
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ...own, ...body, messages: withDetail(body.messages, detail), max_completion_tokens: maxTokens }),
+      body: JSON.stringify({ ...(own ?? (model ? { model } : {})), ...body, messages: withDetail(body.messages, detail), max_completion_tokens: maxTokens }),
       signal,
       cache: 'no-store',
     })
@@ -154,7 +161,10 @@ export async function getBalance(user: AppUser): Promise<{ leftPercent: number }
   }
 }
 
-/** `own`: what a service of one's own has to be told, and `detail`: the one it knows. Standalone only: the portal decides these itself. */
+/**
+ * `own`: what a service of one's own has to be told, and `detail`: the one it knows. Standalone only: under the portal it
+ * decides these itself, but a call may name a model.
+ */
 type Target = { url: string; key: string; own?: { model: string; reasoning_effort?: string }; detail?: string }
 
 /** Every picture with this `detail`, for a service that does not know `original`. */

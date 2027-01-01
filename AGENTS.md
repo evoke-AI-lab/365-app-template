@@ -36,7 +36,7 @@ along, so go on in that folder.
 | `components/Shell.tsx` | The bar on top (way back, name, credit) and the footer. Every page gets it from `app/layout.tsx` |
 | `lib/i18n.ts` | Every text on screen, in both languages |
 | `lib/storage.ts` | `storageKey()`: names for browser storage |
-| `lib/kept-work.ts`, `lib/place.ts` | A user's work that stays in the browser until the next visit ("Work that stays" below) |
+| `lib/kept-work.ts`, `lib/browser-shelf.ts`, `lib/portal-shelf.ts`, `lib/place.ts` | A user's work that stays until the next visit, in the browser and in their 365 account ("Work that stays" below) |
 | `lib/config.ts`, `lib/identity.ts`, `proxy.ts`, `next.config.ts` | How the app knows the portal and refuses strangers. Leave them as they are |
 | `lib/guide.ts` | What `guide` in `365.json` may hold. Only its test uses it |
 | `rules.test.ts` | Checks the rules below that a machine can check |
@@ -63,7 +63,7 @@ service and no key anywhere else.
 |---|---|---|
 | Goes to | The portal's AI gateway | `AI_BASE_URL`; `.env.example` has OpenAI's |
 | Key | None: `lib/ai.ts` sends the user's identity token | Yours, `AI_API_KEY` in `.env.local` |
-| Model | The portal's choice | `AI_MODEL` |
+| Model | The app's default in the portal, or one that the app names and may use | `AI_MODEL` |
 | Counted | For each user and app; `/credit` in the portal shows it | Only by your provider |
 
 ```ts
@@ -87,6 +87,12 @@ export const POST = aiRoute({
 const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // without <Quiz> it is a text that grows
 ```
 
+- **To name a model,** give it with the other options, by the portal's name for it: `{ maxTokens, signal, model }`. The app gets it
+  when a super admin has ticked it for this app and it is switched on; otherwise the app's default in the portal, or else the
+  portal's. The call is not refused for the name, and the app is not told which model answered: `streamChat()` gives the text,
+  `chatJson()` what `read` returns. Which models an app may use is set in the app's form in the portal, not in its code or
+  `365.json`. The notes that `aiRoute` takes of files that do not fit into one request are written by the app's default model in
+  the portal, whatever model the answer names.
 - **`usesAi` in `365.json` is `true` exactly when the app asks the AI.** The portal refuses the calls of an app that says no.
 - **`aiRoute` for every such route.** It stops without a user, refuses other sites, checks the input and hides the details of a
   failure. Data comes from `chatJson`: never cut JSON out of a text.
@@ -105,7 +111,8 @@ const { answer, error, isRunning, ask, stop } = useAnswer<Quiz>('/api/quiz') // 
 
 ### Files
 
-A question can have files with it: pictures, PDF, Word, PowerPoint, Excel, videos, texts and whole folders, of any size and number.
+A question can have files with it, of any size and number, and whole folders: pictures, PDF, Word, PowerPoint and Excel (old and
+new), RTF, OpenDocument, Pages, Keynote, Numbers, videos and texts. The table in `README.md` says what the AI gets of each.
 Three things make it so, as in the template's demo:
 
 ```tsx
@@ -125,35 +132,79 @@ In `answer`, `withFiles` puts them before the question, and tells the AI that wh
 - **One request stays below 10 MB:** Next.js cuts a longer body off without a word. `lib/files/batches.ts` sees to it.
 - **A file has a number for the AI, not its name,** which is often a pupil's. Keep the line that asks to cover names first.
 - **It costs credit.** A photo is up to 36,000 tokens, a page of a PDF about 3,000, a minute of video about 70,000.
-- **Another kind of file** is a line in `lib/files/kind.ts` and a reader beside it, which gives `Piece`s one after the other.
+- **Another kind of file** is a line in `lib/files/kind.ts`, one in `lib/files/read.ts` that loads its reader with the first such
+  file, and the reader: for a document a function that gives `Section`s (`lib/files/section.ts`), or else `Piece`s one after the
+  other. It gives what somebody sees on the page: no hidden or deleted text, and of a date what its cell shows (`moment.ts`). What
+  it does not read it says: without `bytes` the AI is told that pictures are missing, and `unread` names the rest. A reader that
+  gives wrong text is worse than none.
+- **A file can be broken, or made to do harm.** A reader checks each length and place before it uses it, reads nothing twice, and
+  says `FileProblem('damaged')`. Everything that it gives counts against one allowance for the whole file (`allowance.ts`), or a
+  file of 1 KB fills the memory. `readBroken` (`lib/files/fixtures/broken.ts`) tries hundreds of broken files, but at random: for
+  each way to make a reader work without end, write a small file that does it, and test what comes back.
+- **A reason is true for every file that gets it,** and says what the visitor can do (`Why` in `lib/files/types.ts`).
+- **A test reads a real file,** which the program itself wrote, from `lib/files/fixtures/`. This repository is public, and a program
+  puts its user's name into a file: make one with invented words, and search its bytes for your name before you commit it.
 
 ## Work that stays
 
-An app may keep a user's work in the browser until the next visit. Nothing goes to a server, so it is there on the same device, in
-the same browser and with the same account only.
+An app may keep a user's work until the next visit. It lies in the browser, and in the user's 365 account too, where the same user
+finds it on another device. The app does the same for both, and the portal decides: a super admin ticks "Keeps users' work at the
+portal" in the app's form there, and nothing in the app's code or in `365.json` says so. Without the tick, and in a copy on its
+own, the work stays in the browser only. A copy never asks a portal.
 
 ```ts
 // The page, on the server: `place` may go to the browser, `user.id` may not.
 <Activity place={placeOf(user)} />
 
 // The browser. `text()` gives what the app would write into a file, and `read` checks it as strictly as a file.
-const kept = keepWork(browserShelf(place), text, (state) => show(keptWords[state][locale]))
-kept.open((found) => { put(read(found)); return true }) // once, when the page opens
-kept.turnOn()   // the user pressed "Keep on this device" and said yes to `keptWords.keepAsk`
-kept.change()   // after every change; it writes when the user pauses, or leaves
-kept.turnOff()  // the user pressed "Stop keeping": it is deleted
+// `show` is called when the state or a button is another.
+const kept = keepWork(browserShelf(place), text, show, portalShelf(place))
+kept.open((found, instead) => {        // once, when the page opens. `found` may come again, and late
+  if (hasBegun && !instead) return false // `instead`: in the place of what is on the page
+  put(read(found))
+  return true
+})
+kept.change() // after every change; it writes when the user pauses, or leaves
+
+// On screen: the state, keptWords[kept.state()][locale], and a button for each of kept.buttons(), keptWords[asked][locale].
+// When the one that says `asked` is pressed:
+if (await saysYes(keptWords[`${asked}Ask`][locale])) kept.press(asked) // does what the button says, and nothing else
+// In the state `two` there are two others in their place, keptWords.chooseHere and keptWords.chooseAccount:
+kept.choose('here') // or 'account'
 ```
 
-- **Off until the user turns it on,** for this device: a class may share a computer, or even an account. Say then who can see it,
-  and offer to delete it on the same screen. The words are there (`keptWords` in `lib/i18n.ts`), and an app from `pnpm classroom`
-  does all this already.
-- **Nothing private:** no name, mark, health or family matter of a pupil. Every app under 365 has the same address, so the
-  scripts of each can read and delete what is here. The names keep it apart by mistake only, not from an app that means harm. An
-  app that has to keep something private needs a web address of its own: ask an owner first.
-- **The file stays.** Browsers clear their storage, Safari after 7 days without a visit. So the work can still be saved as a file
-  and opened again, and the page says so.
-- **Show every state** (`KeptState`), above all `failed` and `elsewhere`: then the work is on the page only.
-- **The slug and the form of the text stay,** or the new version still reads the old form. Otherwise people lose their work.
+- **Off until the user turns it on,** on a device of their own: a class may share a computer, or even an account. Ask with the words
+  of the button that is shown: `keepAsk` for this browser, `keepBothAsk` when the work goes to the account as well. They say who can
+  read it, that it stays until it is deleted, and where. Offer to delete it on the same screen. The words are there (`keptWords` in
+  `lib/i18n.ts`), and an app from `pnpm classroom` does all this already.
+- **Nothing private:** no name, mark, health or family matter of a pupil. Every app under 365 has the same address, so the scripts
+  of each can read and delete what is in the browser. The account is one more reason: other scripts at the portal's address can
+  read, change and delete what an app keeps there for the user who is signed in. That is the script of any other app, and Google's
+  counting script once the portal has an ID for it. The README of `365-portal` says it in full, "What this does not protect
+  against". The names of the places only stop one app from writing over another by mistake. An app that has to keep something
+  private needs a web address of its own: ask an owner first.
+- **Show every state** (`KeptState`). `isSafe(state)` says whether leaving the page has to ask: when it is false, the last changes may be
+  on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has ended. `unseen` belongs
+  on an empty page too: the account has work that did not come, so who begins anew there will have to choose. The page asks again by
+  itself.
+- **Stop means stop.** From the yes on nothing more is sent. When the account still has work from this app, this page's own or
+  another device's, the state is `left`, and not `off`: its words say so, and there are two buttons, a new yes and the deletion there.
+  Only a new yes keeps again, and it writes over nothing that the user has not seen.
+- **The page does not wait for the account.** It shows what this browser has at once. The account's answer may come after the user has
+  begun. Newer work from another device takes the place of what the page shows only when that has no change which the account never had:
+  then `instead` is true, as it is when the user has chosen that work. Otherwise the page stays as it is, and the state is `two`.
+- **Two devices can differ.** In `two` nothing is sent until the user has chosen, and the choice replaces the other work: the words
+  say to save a file first.
+- **The nearest copy goes first.** The button removes the work from this device, and the account keeps it. The next one deletes it
+  there. So a pupil who tidies up a school computer does not lose what they go on with at home. The copy here goes only after the
+  account has shown that it has the same. And what another device has sent since is not deleted there: the page shows it, or the user
+  chooses.
+- **The file stays.** Browsers clear their storage, Safari after 7 days without a visit, and an account can be full. So the work can
+  still be saved as a file and opened again, and the page says so.
+- **The slug and the form of the text stay,** or the new version still reads the old form. Otherwise people lose their work. And
+  `placeOf` is in three repositories, this one, `365-app-host` and `365-portal`, which all have to make the same.
+- **`lib/portal-shelf.ts` alone calls the portal's store.** An app with a content security policy of its own allows
+  `connect-src 'self'` for it: under 365 the portal's address is the page's own.
 
 ## Environment files
 
@@ -186,7 +237,7 @@ kept.turnOff()  // the user pressed "Stop keeping": it is deleted
 | `next`, `react`, `react-dom` | The app |
 | `jose` | Checking the portal's identity token |
 | `pdfjs-dist` | Reading a PDF in the browser. Loaded with the first PDF, and only in an app that uses AI |
-| `fflate` | Opening Word, PowerPoint and Excel files in the browser. Loaded with the first one |
+| `fflate` | Opening what is a zip in the browser: Word, PowerPoint, Excel, OpenDocument, Pages, Keynote, Numbers. Loaded with the first one |
 | `server-only` | Stops the build when server code gets into the browser |
 | `tailwindcss`, `@tailwindcss/postcss` | The look of your own pages |
 | `typescript`, `vitest`, `@types/*` | Types and tests |

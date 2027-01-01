@@ -28,6 +28,8 @@ const ASKS_AI = /import\s*\{[^}]*\b(streamChat|chatJson)\b[^}]*\}\s*from\s*['"][
 
 /** The browser's storage that has room for a user's work. */
 const KEEPS_WORK = /\bindexedDB\b/
+/** Where the portal keeps the work of a user for an app. */
+const KEEPS_AT_365 = /api\/store\//
 
 const SECRET = /\bsk-[A-Za-z0-9_-]{24,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[A-Z0-9]{16}\b|AccountKey=[A-Za-z0-9+/=]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|userPWD="[A-Za-z0-9]{50,}"/
 const SECRET_FOR_ALL = /NEXT_PUBLIC_(\w+_)?(KEY|SECRET|TOKEN|PASSWORD)\b/
@@ -50,9 +52,13 @@ describe.skipIf(!hasGit)('AI goes through lib/ai.ts, and so through the portal, 
   })
 })
 
-describe.skipIf(!hasGit)('work stays in the browser through lib/kept-work.ts, which waits until the user wants it', () => {
-  it('no other file opens that storage', () => {
-    expect(pathsWith(KEEPS_WORK, code.filter(({ path }) => path !== 'lib/kept-work.ts'))).toEqual([])
+describe.skipIf(!hasGit)('work stays through lib/kept-work.ts, which waits until the user wants it', () => {
+  it('no other file opens the browser\'s storage for it', () => {
+    expect(pathsWith(KEEPS_WORK, code.filter(({ path }) => path !== 'lib/browser-shelf.ts'))).toEqual([])
+  })
+
+  it('no other file than lib/portal-shelf.ts calls the portal\'s store', () => {
+    expect(pathsWith(KEEPS_AT_365, code.filter(({ path }) => path !== 'lib/portal-shelf.ts'))).toEqual([])
   })
 })
 
@@ -117,6 +123,7 @@ describe('the patterns above', () => {
     ['AI_BY_HAND', AI_BY_HAND, ["fetch('https://api.openai.com/v1/responses')", 'process.env.AI_API_KEY', 'process.env.OPENAI_API_KEY'], ["fetch('/api/chat')", 'const AI_LIMIT = 3']],
     ['ASKS_AI', ASKS_AI, ["import { streamChat } from '@/lib/ai'", "import { AiError, chatJson as ask } from '../lib/ai'"], ["import { getBalance } from '@/lib/ai'", '// streamChat() asks the AI']],
     ['KEEPS_WORK', KEEPS_WORK, ["window.indexedDB.open('mine')"], ['browserShelf(place)']],
+    ['KEEPS_AT_365', KEEPS_AT_365, ["fetch('/api/store/v1/demo/work')", 'fetch(`${portal}/api/store/v1/${slug}`)'], ['portalShelf(place)', "fetch('/api/stores')"]],
     // In pieces, so that this file does not hold one itself.
     ['SECRET', SECRET, [`'sk-${'proj-'}${'a1B2'.repeat(8)}'`, `-----BEGIN ${'PRIVATE'} KEY-----`], ["'sk-test-key'"]],
     ['SECRET_FOR_ALL', SECRET_FOR_ALL, ['NEXT_PUBLIC_AI_KEY', 'NEXT_PUBLIC_TOKEN'], ['NEXT_PUBLIC_BASE_PATH', 'NEXT_PUBLIC_MAX_TOKENS', 'NEXT_PUBLIC_KEYBOARD']],

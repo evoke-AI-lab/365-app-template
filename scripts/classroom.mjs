@@ -1,6 +1,6 @@
 // Create a new sibling app from a small allowlist. No credentials, Git commands, network or deployment.
 import { readFileSync, writeFileSync, mkdirSync, realpathSync, lstatSync, readdirSync } from 'node:fs'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = realpathSync(dirname(dirname(fileURLToPath(import.meta.url))))
@@ -23,7 +23,7 @@ const share = [
   'next.config.ts','next.config.test.ts','postcss.config.mjs','proxy.ts','proxy.test.ts','tsconfig.json','vitest.config.mts',
   'pnpm-lock.yaml','scripts/start.mjs','scripts/package-azure.mjs','scripts/setup-deploy.mjs',
   'scripts/setup-deploy.d.mts','scripts/setup-deploy.test.ts',
-  ...['user','ai','storage','place','kept-work','identity','config','i18n','guide'].flatMap(n => ['lib/' + n + '.ts','lib/' + n + '.test.ts']),
+  ...['user','ai','storage','place','kept-work','browser-shelf','portal-shelf','identity','config','i18n','guide'].flatMap(n => ['lib/' + n + '.ts','lib/' + n + '.test.ts']),
 ]
 
 function parse(args) {
@@ -61,9 +61,15 @@ async function create({type,slug,day,target}) {
      'lib/ai-route.ts','lib/ai-route.test.ts','lib/use-answer.ts','lib/use-answer.test.ts',
      'components/AiNotice.tsx','components/AiNotice.test.ts',
      // What lets a question to the AI take files. Without AI none of it reaches a browser.
-     'components/FilePicker.tsx','scripts/pdfjs.mjs',...readdirSync(join(root,'lib/files')).map(name=>'lib/files/'+name)]) {
+     'components/FilePicker.tsx','scripts/pdfjs.mjs']) {
     const file=join(root,name)
     if(lstatSync(file,{throwIfNoEntry:false})) add(file,name)
+  }
+  // As bytes: the tests there read files that Word, Excel and other programs wrote, which are no text.
+  const readers=join(root,'lib/files')
+  for(const item of readdirSync(readers,{recursive:true,withFileTypes:true})) {
+    const file=join(item.parentPath,item.name)
+    if(item.isFile() && !item.name.startsWith('.')) entries.set('lib/files/'+relative(readers,file).split(sep).join('/'),readFileSync(file))
   }
   function overlay(folder,sub='') {
     for(const item of readdirSync(folder,{withFileTypes:true})) {

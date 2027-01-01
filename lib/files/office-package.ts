@@ -1,9 +1,11 @@
-import { strFromU8, unzipSync } from 'fflate'
-import { FileProblem } from './types'
+import { strFromU8 } from 'fflate'
+import { Allowance, mostUnpacked } from './allowance'
 import { tokensOf } from './xml'
+import { unzipped } from './zip'
 
 /** What a Word, PowerPoint or Excel file has inside: a zip of XML parts and pictures, which name each other by ids. */
 export interface OfficePackage {
+  has(path: string): boolean
   /** The XML of a part; empty when there is none, for the many parts that a file need not have. */
   xml(path: string): string
   /** A picture is unpacked when somebody asks for it: a presentation may have hundreds. */
@@ -12,18 +14,25 @@ export interface OfficePackage {
   named(path: string): Map<string, string>
 }
 
+/** Whether a part has the comments on a slide or a sheet. */
+export const isOfComments = (path: string) => /\/(threadedC|c)omments?\d*[/.]/.test(path)
+
+/** What looking for a part costs, also for one that is not there or has nothing in it. */
+const LOOK_BYTES = 100
+
 /** Throws `FileProblem` when it is no such file. */
 export function openOffice(file: Uint8Array): OfficePackage {
-  let parts: Record<string, Uint8Array>
-  try {
-    parts = unzipSync(file, { filter: ({ name }) => /\.(xml|rels)$/i.test(name) })
-  } catch {
-    throw new FileProblem('damaged')
+  const parts = unzipped(file, (path) => /\.(xml|rels)$/i.test(path))
+  // A part is read once, or twice at the most. In a broken file a thousand slides may be the same one.
+  const allowed = new Allowance(2 * mostUnpacked(file.length))
+  const xml = (path: string) => {
+    allowed.take(LOOK_BYTES + (parts[path]?.length ?? 0))
+    return parts[path] ? strFromU8(parts[path]) : ''
   }
-  const xml = (path: string) => (parts[path] ? strFromU8(parts[path]) : '')
   return {
+    has: (path) => (parts[path]?.length ?? 0) > 0,
     xml,
-    bytes: (path) => unzipSync(file, { filter: ({ name }) => name === path })[path] as Uint8Array<ArrayBuffer> | undefined,
+    bytes: (path) => unzipped(file, (name) => name === path)[path],
     named(path) {
       const [, folder, name] = /^(.*\/)?([^/]+)$/.exec(path)!
       const found = new Map<string, string>()
