@@ -133,6 +133,13 @@ describe('a Numbers spreadsheet', () => {
       .toEqual([{ text: 'Table "T":\n\tA\tB\tC\tD\tE\tF\n1\tType\tFood\t3\t2001-01-02\t40%\t0.3' }])
   })
 
+  it('stops at a list that has the same part again and again, as often as the part has texts', () => {
+    const [info, model, tile] = table(10, 'T', 1, [[newCell(TEXT, 8, little(1, 4))]], {})
+    const lists = (times: number): Objects => [[13, 6005, { 4: Array<Fields>(times).fill(to(20)) }], [20, 6011, { 3: Array<Fields>(times).fill({ 1: 1, 3: 'a' }) }]]
+    expect(spreadsheet(['S', [info, model, tile, ...lists(1)]])[0].contents).toEqual([{ text: 'Table "T":\n\tA\n1\ta' }])
+    expect(() => spreadsheet(['S', [info, model, tile, ...lists(3000)]])).toThrow(why('damaged'))
+  })
+
   it('stops at a table that has its rows from another one', () => {
     const [info, model, ...others] = table(10, 'T', 1, [[newCell(TEXT, 8, little(1, 4))]], { strings: ['a'] })
     expect(() => spreadsheet(['S', [info, model, ...others, [30, 6000, { 2: to(31) }], [31, model[1], model[2]]]])).toThrow(why('damaged'))

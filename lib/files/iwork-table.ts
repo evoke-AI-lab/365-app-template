@@ -23,7 +23,7 @@ type Cell = { kind: number; number: number; text?: number; richText?: number; fo
 
 /** The tables of a file. `textOf` gives a text that has more than one look, by the number of its object. */
 export class IworkTables {
-  private readonly tiles = new Set<number>()
+  private readonly owned = new Set<number>()
   private readonly cells = cellAllowance()
   // What the cells of a table name by a number. It is read once, and each cell that names a text has the same one.
   private readonly strings = this.lists((entry) => oneLine(entry.text(3)))
@@ -43,7 +43,7 @@ export class IworkTables {
     const rows = new Map<number, Row>()
     for (const place of tiles.messages(1)) {
       const before = (place.number(1) ?? 0) * (tiles.number(2) ?? ROWS_IN_TILE)
-      for (const row of this.rowsOf(place.references(2)[0])) {
+      for (const row of this.own(place.references(2)[0], TILE)?.messages(5) ?? []) {
         const number = before + (row.number(1) ?? 0) + 1
         const cells: string[] = []
         for (const [column, cell] of cellsOf(row)) {
@@ -63,11 +63,13 @@ export class IworkTables {
     return object?.type === type ? object.message : undefined
   }
 
-  /** The rows of a tile, which belongs to one table. In a broken file a thousand tables can have the same. */
-  private rowsOf(id = -1): Message[] {
-    if (this.tiles.has(id)) throw new FileProblem('damaged')
-    this.tiles.add(id)
-    return this.get(id, TILE)?.messages(5) ?? []
+  /** A part of one table or of one list. In a broken file a thousand can have the same. */
+  private own(id: number | undefined, type: number): Message | undefined {
+    const part = this.get(id, type)
+    if (!part || id === undefined) return undefined
+    if (this.owned.has(id)) throw new FileProblem('damaged')
+    this.owned.add(id)
+    return part
   }
 
   /** Gives a list by the number of its object. `read` takes what matters from an entry. */
@@ -82,7 +84,7 @@ export class IworkTables {
 
   private entriesOf(id: number): Message[] {
     const first = this.get(id, LIST)
-    const parts = first ? [first, ...first.references(4).flatMap((part) => this.get(part, LIST_PART) ?? [])] : []
+    const parts = first ? [first, ...first.references(4).flatMap((part) => this.own(part, LIST_PART) ?? [])] : []
     return parts.flatMap((part) => part.messages(3))
   }
 
