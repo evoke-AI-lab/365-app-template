@@ -1,13 +1,14 @@
 import { textAllowance, type Allowance } from './allowance'
 import type { OfficeKind } from './kind'
 import { openOffice, type OfficePackage } from './office-package'
+import { HiddenText, hidingStylesOf } from './office-hidden'
 import { contentsOf } from './office-text'
 import type { Content, Reading, Section } from './section'
 import { WORKBOOK, sheetsOf } from './sheet'
 import { FileProblem } from './types'
 import { tokensOf } from './xml'
 
-const DOCUMENT = 'word/document.xml', PRESENTATION = 'ppt/presentation.xml'
+const DOCUMENT = 'word/document.xml', STYLES = 'word/styles.xml', PRESENTATION = 'ppt/presentation.xml'
 
 /** What a Word, PowerPoint or Excel file says, in its order, and `bytes` for its pictures. Throws `FileProblem`. */
 export function readOffice(kind: OfficeKind, bytes: Uint8Array): Reading {
@@ -18,9 +19,11 @@ export function readOffice(kind: OfficeKind, bytes: Uint8Array): Reading {
 }
 
 function wordSections(file: OfficePackage, allowed: Allowance): Section[] {
-  const beside = (kind: string) => [...file.named(DOCUMENT).values()].filter((path) => path.startsWith(`word/${kind}`)).flatMap((path) => contentsOf(file, path, allowed))
+  const styles = hidingStylesOf(file.xml(STYLES))
+  const read = (path: string) => contentsOf(file, path, allowed, new HiddenText(styles))
+  const beside = (kind: string) => [...file.named(DOCUMENT).values()].filter((path) => path.startsWith(`word/${kind}`)).flatMap(read)
   return [
-    { name: '', contents: contentsOf(file, DOCUMENT, allowed) },
+    { name: '', contents: read(DOCUMENT) },
     { name: 'headers and footers', contents: once([...beside('header'), ...beside('footer')]) },
     { name: 'footnotes', contents: [...beside('footnotes'), ...beside('endnotes')] },
     { name: 'comments', contents: beside('comments.') },

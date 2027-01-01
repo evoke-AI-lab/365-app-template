@@ -1,5 +1,6 @@
 import type { Allowance } from './allowance'
 import { Lines } from './lines'
+import { OpenHidden } from './open-hidden'
 import type { Content } from './section'
 import type { XmlToken } from './xml'
 
@@ -26,13 +27,13 @@ export class OpenBody {
   private readonly isText: boolean[] = [] // for each element that is open, whether what stands in it is text of a paragraph
   private readonly headings: number[] = [] // the levels of those that are open
   private readonly frames: { pictures: string[]; isRead: boolean }[] = []
-  private hidden = 0
+  private leftOut = 0 // parts that nobody sees and that are open, one inside the other
 
   /**
    * `allowed` is what the whole file may say. `wordsOf` gives the words of a chart or a formula, which is a document of its own
-   * inside the file.
+   * inside the file. `hiding` knows what is hidden.
    */
-  constructor(private readonly allowed: Allowance, private readonly wordsOf: (path: string) => string = () => '') {
+  constructor(private readonly allowed: Allowance, private readonly wordsOf: (path: string) => string = () => '', private readonly hiding = new OpenHidden()) {
     const flow = (): Flow => ({ contents: [], lines: new Lines(allowed), cells: 0 })
     this.main = flow()
     this.beside = { notes: flow(), comments: flow() }
@@ -53,11 +54,15 @@ export class OpenBody {
   }
 
   take(token: XmlToken): void {
-    if (token.kind !== 'text' && NOT_SHOWN.has(token.name)) this.hidden += token.kind === 'open' ? 1 : -1
-    else if (this.hidden > 0) return
-    else if (token.kind === 'open') this.open(token.name, token.attributes)
+    if (token.kind !== 'text' && NOT_SHOWN.has(token.name)) {
+      this.leftOut += token.kind === 'open' ? 1 : -1
+      return
+    }
+    if (this.leftOut > 0) return
+    this.hiding.take(token)
+    if (token.kind === 'open') this.open(token.name, token.attributes)
     else if (token.kind === 'close') this.close(token.name)
-    else if (this.isText.at(-1) && !NUMBER_TO_COME.test(token.text)) this.flow.lines.add(oneSpace(token.text))
+    else if (this.isText.at(-1) && !this.hiding.isHidden && !NUMBER_TO_COME.test(token.text)) this.flow.lines.add(oneSpace(token.text))
   }
 
   private get flow(): Flow {
@@ -81,10 +86,11 @@ export class OpenBody {
     else if (name === 'note-body' || name === 'notes') this.flows.push(this.beside.notes)
     else if (name === 'annotation') this.flows.push(this.beside.comments)
     else if (name === 'table-cell' || name === 'covered-table-cell') flow.cells++
+    else if (name === 'frame') this.frames.push({ pictures: [], isRead: false })
+    else if (this.hiding.isHidden) return
     else if (name === 's') flow.lines.add(spaces(attributes))
     else if (name === 'tab') flow.lines.add('\t')
     else if (name === 'line-break') this.endLine()
-    else if (name === 'frame') this.frames.push({ pictures: [], isRead: false })
     else if (name === 'image') this.frames.at(-1)?.pictures.push(pathOf(attributes))
     else if (name === 'object') this.object(pathOf(attributes))
   }

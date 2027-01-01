@@ -1,12 +1,13 @@
 import { textAllowance } from './allowance'
 import { decoderOf } from './code-page'
+import { hidesText, type HidingStyle } from './hiding-style'
 import { Lines, once } from './lines'
 import { textSections, type Reading } from './section'
 import { FileProblem } from './types'
 
 type PartName = 'text' | 'boxes' | 'headers' | 'footnotes' | 'comments'
 /** What holds until the end of a group. `part` is null in one that says nothing to a reader. */
-type State = { part: PartName | null; isFonts: boolean; font: number; fallback: number; isDeleted: boolean; isInTable: boolean; heading: number }
+type State = { part: PartName | null; isFonts: boolean; isStyles: boolean; font: number; fallback: number; isDeleted: boolean; isHidden: boolean; isInTable: boolean; heading: number }
 
 /** Groups whose text stands beside the page or in a place of its own. */
 const PARTS: Record<string, PartName> = {
@@ -42,15 +43,17 @@ export function readRtf(file: Uint8Array): Reading {
   const lines = () => new Lines(allowed)
   const parts: Record<PartName, Lines> = { text: lines(), boxes: lines(), headers: lines(), footnotes: lines(), comments: lines() }
   const decode = decoding()
+  const styles = styling()
   const groups: State[] = []
-  let state: State = { part: 'text', isFonts: false, font: -1, fallback: 1, isDeleted: false, isInTable: false, heading: 0 }
+  let state: State = { part: 'text', isFonts: false, isStyles: false, font: -1, fallback: 1, isDeleted: false, isHidden: false, isInTable: false, heading: 0 }
   let bytes: number[] = [] // of a text in a code page, where a character may have two
   let skip = 0 // what stands after a character of Unicode for programs that do not know it
   let isFirst = false // nothing has come yet in this group: only there a star has a meaning
   let isStarred = false
 
+  const isSeen = () => state.part && !state.isDeleted && !state.isHidden
   const add = (text: string) => {
-    if (state.part && !state.isDeleted) parts[state.part].add(text)
+    if (state.part && isSeen()) parts[state.part].add(text)
   }
   const flush = () => {
     if (bytes.length > 0) add(decode.text(bytes, state.font))
@@ -59,7 +62,7 @@ export function readRtf(file: Uint8Array): Reading {
   const byte = (value: number) => {
     if (value < SPACE) return
     if (skip > 0) skip--
-    else if (state.part && !state.isDeleted) bytes.push(value)
+    else if (isSeen()) bytes.push(value)
   }
 
   function word(name: string, value: number | null): void {
@@ -69,6 +72,8 @@ export function readRtf(file: Uint8Array): Reading {
     isStarred = false
     if (name === 'fonttbl') state.isFonts = true
     if (state.isFonts) decode.font(name, value ?? 0)
+    if (name === 'stylesheet') state.isStyles = true
+    if (state.isStyles) styles.word(name, value)
     if (NOT_SHOWN.has(name)) state.part = null
     if (!state.part) return
     if (PARTS[name]) state.part = PARTS[name]
@@ -88,7 +93,9 @@ export function readRtf(file: Uint8Array): Reading {
     else if (name === 'intbl') state.isInTable = isOn
     else if (name === 'outlinelevel') state.heading = (value ?? 0) + 1
     else if (name === 'deleted') state.isDeleted = isOn
-    else if (name === 'plain') state.isDeleted = false
+    else if (name === 'v') state.isHidden = isOn
+    else if ((name === 's' || name === 'cs') && styles.isHiding(value ?? 0)) state.isHidden = true
+    else if (name === 'plain') Object.assign(state, { isDeleted: false, isHidden: false })
     else if (name === 'pard') Object.assign(state, { isInTable: false, heading: 0 })
   }
 
@@ -173,5 +180,19 @@ function decoding() {
       else if (name === 'cpg') fonts.set(named, value)
     },
     text: (bytes: number[], font: number) => decoder(fonts.get(font) ?? ofFile).decode(Uint8Array.from(bytes)),
+  }
+}
+
+/** Most programs say again in the text what a style says. LibreOffice does not for what a style has from the one from which it is made. */
+function styling() {
+  const styles = new Map<number, HidingStyle<number>>()
+  let style: HidingStyle<number> = {}
+  return {
+    word(name: string, value: number | null) {
+      if (name === 's' || name === 'cs') styles.set(value ?? 0, (style = {}))
+      else if (name === 'sbasedon') style.base = value ?? undefined
+      else if (name === 'v') style.hides = value !== 0
+    },
+    isHiding: (number: number) => hidesText(styles, number) ?? false,
   }
 }

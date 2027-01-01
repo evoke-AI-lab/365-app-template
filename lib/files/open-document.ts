@@ -2,6 +2,7 @@ import { strFromU8 } from 'fflate'
 import { textAllowance, type Allowance } from './allowance'
 import { once } from './lines'
 import { OpenBody } from './open-body'
+import { OpenHidden } from './open-hidden'
 import { openSheetSections } from './open-sheet'
 import type { Content, Reading, Section } from './section'
 import { FileProblem } from './types'
@@ -33,15 +34,17 @@ export function readOpenDocument(file: Uint8Array): Reading {
   return { sections: sections.filter(({ contents }) => contents.length > 0), bytes: (path) => unzipped(file, (name) => name === path)[path] }
 }
 
-function bodyOf(xml: string, allowed: Allowance, wordsOf?: (path: string) => string): OpenBody {
-  const body = new OpenBody(allowed, wordsOf)
+function bodyOf(xml: string, allowed: Allowance, wordsOf?: (path: string) => string, hiding?: OpenHidden): OpenBody {
+  const body = new OpenBody(allowed, wordsOf, hiding)
   for (const token of tokensOf(xml)) body.take(token)
   return body
 }
 
 function textSections(content: string, styles: string, allowed: Allowance, wordsOf: (path: string) => string): Section[] {
-  const body = bodyOf(content, allowed, wordsOf)
-  const beside = once(textOf(bodyOf(styles, allowed).contents)) // the only paragraphs among the styles are those of the headers and footers
+  const hiding = new OpenHidden()
+  // The styles with a name come first. The only paragraphs among them are those of the headers and footers.
+  const beside = once(textOf(bodyOf(styles, allowed, undefined, hiding).contents))
+  const body = bodyOf(content, allowed, wordsOf, hiding)
   return [
     { name: '', contents: body.contents },
     { name: 'headers and footers', contents: beside ? [{ text: beside }] : [] },

@@ -1,38 +1,42 @@
 import { Allowance } from './allowance'
 import type { Bytes } from './bytes'
+import { changesOf, isHidden, looksOf, type Looks } from './old-word-changes'
 import { FileProblem } from './types'
 
-/** What the end of a paragraph means for its text: the end of a cell or of a row of a table, or the level of a heading. */
-export type Paragraph = { end: 'cell' | 'row' | null; isInTable: boolean; heading: number }
+/** What the end of a paragraph means for its text: the end of a cell or of a row of a table, or the level of a heading. `style` is the number of its style. */
+export type Paragraph = { end: 'cell' | 'row' | null; isInTable: boolean; heading: number; style: number }
 /** The bytes of the text from `from` up to `to`, and what is said of them. */
 type Run<T> = { from: number; to: number; what: T }
 
 const PAGE = 512
-const PLAIN: Paragraph = { end: null, isInTable: false, heading: 0 }
+const PLAIN: Paragraph = { end: null, isInTable: false, heading: 0, style: 0 }
+const PLAIN_LOOKS: Looks = {}
 
-/** The changes to a paragraph or to characters that matter here, by their numbers in the file. */
-const DELETED = 0x0800, SYMBOL = 0x6a09
+/** The changes to a paragraph that matter here, by their numbers in the file. */
 const IN_TABLE = 0x2416, ROW_END = 0x2417, INNER_CELL = 0x244b, INNER_ROW_END = 0x244c, ELSEWHERE = [0x6645, 0x6646]
 const OF_PARAGRAPHS = [IN_TABLE, ROW_END, INNER_CELL, INNER_ROW_END]
-const TABLE_SHAPE = 0xd608, TABS = 0xc615
-/** How long the value of a change is, by the highest three bits of its number. 6 says it itself. */
-const VALUE_LENGTH = [1, 1, 2, 4, 2, 2, 0, 3]
 
 /**
- * What a Word 97–2003 file says about its text beside it, by the place of the text in the file: which characters nobody sees
- * (deleted, but still there for whoever goes through the changes), and what each paragraph is. `where` are the two lists of pages.
+ * What a Word 97–2003 file says about its text beside it, by the place of the text in the file: what each paragraph is, and which
+ * characters nobody sees. `where` are the two lists of pages, and `hiding` the numbers of the styles that hide their text.
  */
-export function marksOf(word: Bytes, where: { characters: Bytes; paragraphs: Bytes }, data: Bytes | undefined) {
-  const hidden = runsOf(word, where.characters, 1, (page, at) => {
-    const changes = at === 0 ? [] : [...changesOf(page.within(at + 1, page.u8(at)))]
-    // A symbol stands in the text as a bracket, and its own character is of a font that says nothing without it.
-    return changes.some(({ number, value }) => (number === DELETED && value.u8(0) !== 0) || number === SYMBOL) || null
-  })
+export function marksOf(word: Bytes, where: { characters: Bytes; paragraphs: Bytes }, data: Bytes | undefined, hiding: Set<number>) {
+  const characters = finder(runsOf(word, where.characters, 1, (page, at) => {
+    const looks = at === 0 ? PLAIN_LOOKS : looksOf(page.within(at + 1, page.u8(at)))
+    return Object.keys(looks).length > 0 ? looks : null
+  }), PLAIN_LOOKS)
   const elsewhere = changesElsewhere(data)
-  const paragraphs = runsOf(word, where.paragraphs, 13, (page, at) => (at === 0 ? null : paragraphOf(page, at, elsewhere)))
+  const paragraph = finder(runsOf(word, where.paragraphs, 13, (page, at) => (at === 0 ? null : paragraphOf(page, at, elsewhere))), PLAIN)
   return {
-    isHidden: finder(hidden, false),
-    paragraph: finder(paragraphs, PLAIN),
+    paragraph,
+    /** Deleted, but still there for whoever goes through the changes. `ofPiece` is the look of the whole piece, which comes later. */
+    isDeleted: (at: number, ofPiece: Looks) => ofPiece.isDeleted ?? characters(at).isDeleted ?? false,
+    /** A symbol stands in the text as a bracket, and its own character is of a font that says nothing without it. */
+    isSymbol: (at: number) => characters(at).isSymbol ?? false,
+    isHidden(at: number, ofPiece: Looks) {
+      const { hidden, style = -1 } = characters(at)
+      return isHidden(ofPiece.hidden ?? hidden, hiding.size > 0 && hiding.has(style) !== hiding.has(paragraph(at).style))
+    },
   }
 }
 
@@ -48,6 +52,7 @@ function paragraphOf(page: Bytes, at: number, elsewhere: (place: number) => Iter
     end: on.has(ROW_END) || on.has(INNER_ROW_END) ? 'row' : on.has(INNER_CELL) ? 'cell' : null,
     isInTable: on.has(IN_TABLE),
     heading: style >= 1 && style <= 9 ? style : 0,
+    style,
   }
 }
 
@@ -105,24 +110,12 @@ function runsOf<T>(word: Bytes, list: Bytes, step: number, read: (page: Bytes, a
   return runs
 }
 
-function* changesOf(bytes: Bytes): Generator<{ number: number; value: Bytes }> {
-  for (let at = 0; at + 2 < bytes.length; ) {
-    const number = bytes.u16(at)
-    at += 2
-    let length = VALUE_LENGTH[number >> 13]
-    if (number === TABLE_SHAPE) length = bytes.u16(at) + 1
-    else if (number >> 13 === 6) length = bytes.u8(at) + 1
-    // The longest change of the tabulator does not fit its own length, and nothing that matters comes after it.
-    if (number === TABS && length === 256) return
-    yield { number, value: bytes.within(at, length) }
-    at += length
-  }
-}
-
 /** Finds what is said about the byte at a place, in runs that come in their order. */
 function finder<T>(runs: Run<T>[], otherwise: T): (at: number) => T {
   runs.sort((a, b) => a.from - b.from)
+  let last: Run<T> | undefined // the next character is mostly of the same run
   return (at) => {
+    if (last && last.from <= at && at < last.to) return last.what
     let low = 0, high = runs.length
     while (low < high) {
       const middle = (low + high) >> 1
@@ -130,6 +123,8 @@ function finder<T>(runs: Run<T>[], otherwise: T): (at: number) => T {
       else high = middle
     }
     const run = runs[low]
-    return run && run.from <= at ? run.what : otherwise
+    if (!run || run.from > at) return otherwise
+    last = run
+    return run.what
   }
 }

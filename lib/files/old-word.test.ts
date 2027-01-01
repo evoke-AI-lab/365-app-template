@@ -116,6 +116,21 @@ describe('an old Word file', () => {
     expect(() => read(onEachOther.file({ Data }))).toThrow(expect.objectContaining({ why: 'damaged' }))
   })
 
+  it('that was saved in a hurry has no text that was deleted or hidden as a whole piece', () => {
+    /** `about` are the two bytes about the second piece, and `changes` are what stands before all pieces. */
+    const given = (about: number, ...changes: number[][]) => {
+      const { main, table, file } = word([['7 x 8 = ?', true], [' Answer: 56', true], [' End', true]])
+      const before = changes.flatMap((bytes) => [1, bytes.length, 0, ...bytes])
+      new DataView(table.buffer).setUint16(5 + 4 * 4 + 8 + 6, about, true)
+      table.set([...before, ...table.subarray(0, 64)])
+      main[0x9a + 33 * 8 + 4] += before.length
+      return (read(file())[0].contents[0] as { text: string }).text
+    }
+    const deleted = [0x00, 0x08, 1], hidden = [0x3c, 0x08, 1], bold = [0x35, 0x08, 1]
+    for (const gone of [given((0x41 << 1) | 0x100), given((0x5c << 1) | 0x100), given(1, deleted), given(3, bold, hidden)]) expect(gone).toBe('7 x 8 = ? End')
+    for (const there of [given(0), given(0x41 << 1), given(1, bold, deleted), given(5, deleted)]) expect(there).toBe('7 x 8 = ? Answer: 56 End')
+  })
+
   it('that somebody locked says so, and so does one from before 1997, which is laid out in another way', () => {
     expect(() => read(word([['secret', true]], 0x0100).file())).toThrow(expect.objectContaining({ why: 'password' }))
     const older = word([['old', true]])

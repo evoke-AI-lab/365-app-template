@@ -1,7 +1,9 @@
 import { textAllowance, type Allowance } from './allowance'
 import type { Bytes } from './bytes'
 import { Lines, once } from './lines'
+import { looksOfPiece, type Looks } from './old-word-changes'
 import { marksOf, type Paragraph } from './old-word-marks'
+import { hidingStyles } from './old-word-styles'
 import { textSections, type Section } from './section'
 import { FileProblem } from './types'
 
@@ -10,8 +12,8 @@ const VERSION = 0x02, FLAGS = 0x0a, COUNTS = 0x4c, LISTS = 0x9a
 const HAS_PASSWORD = 0x0100, OTHER_TABLE = 0x0200
 /** How the file begins. Before Word 97 everything stood elsewhere, and a trial version of it began in the new way already. */
 const WORD_97 = 0xa5ec, WORD_6 = 0xa5dc, FIRST_VERSION = 0xc0
-/** The numbers of the lists: of the pages about characters and about paragraphs, and of the pieces of the text. */
-const CHARACTERS = 12, PARAGRAPHS = 13, PIECES = 33
+/** The numbers of the lists: of the styles, of the pages about characters and about paragraphs, and of the pieces of the text. */
+const STYLES = 1, CHARACTERS = 12, PARAGRAPHS = 13, PIECES = 33
 
 /** The parts of the text in the order in which they follow each other. The macros are of Word 6. */
 const PARTS = ['text', 'footnotes', 'headers', 'macros', 'comments', 'endnotes', 'boxes', 'boxesInHeaders'] as const
@@ -33,7 +35,8 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
   if (!table) throw new FileProblem('damaged')
 
   const list = (n: number) => table.within(word.u32(LISTS + n * 8), word.u32(LISTS + n * 8 + 4))
-  const all = textOf(word, list(PIECES), marksOf(word, { characters: list(CHARACTERS), paragraphs: list(PARAGRAPHS) }, stream('Data')))
+  const where = { characters: list(CHARACTERS), paragraphs: list(PARAGRAPHS) }
+  const all = textOf(word, list(PIECES), marksOf(word, where, stream('Data'), hidingStyles(list(STYLES))))
   const allowed = textAllowance()
   let from = 0
   const parts = Object.fromEntries(PARTS.map((name, n) => [name, readable(all.slice(from, (from += word.u32(COUNTS + n * 4))), allowed)])) as Record<(typeof PARTS)[number], string>
@@ -51,9 +54,10 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
  * a zero. The text lies in pieces, in the order in which it was written and not in the one in which it is read.
  */
 function textOf(word: Bytes, list: Bytes, marks: ReturnType<typeof marksOf>): string {
-  // Before the pieces come changes for whole pieces, of a file that was saved in a hurry.
+  // A file that was saved in a hurry has changes for whole pieces, and the longer ones come before all pieces.
+  const changes: Bytes[] = []
   let at = 0
-  while (list.u8(at) === 1) at += 3 + list.u16(at + 1)
+  for (; list.u8(at) === 1; at += 3 + list.u16(at + 1)) changes.push(list.within(at + 3, list.u16(at + 1)))
   if (list.u8(at) !== 2) throw new FileProblem('damaged')
   const pieces = list.within(at + 5, list.u32(at + 1))
   const count = Math.floor((pieces.length - 4) / 12)
@@ -62,23 +66,26 @@ function textOf(word: Bytes, list: Bytes, marks: ReturnType<typeof marksOf>): st
   for (let n = 0; n < count; n++) {
     const length = pieces.u32(n * 4 + 4) - pieces.u32(n * 4)
     if (length < 0 || text.length + length > word.length) throw new FileProblem('damaged')
-    const place = pieces.u32((count + 1) * 4 + n * 8 + 2)
+    const about = (count + 1) * 4 + n * 8
+    const place = pieces.u32(about + 2), looks = looksOfPiece(pieces.u16(about + 6), changes)
     const isNarrow = (place & 0x40000000) !== 0
     const start = isNarrow ? (place & 0x3fffffff) / 2 : place
     const width = isNarrow ? 1 : 2
     const plain = isNarrow ? WINDOWS_1252.decode(word.part(start, length)) : word.utf16(start, length)
-    text += plain.replace(/[^]/g, (c, i: number) => marked(c, start + i * width, marks))
+    text += plain.replace(/[^]/g, (c, i: number) => marked(c, start + i * width, marks, looks))
   }
   return text
 }
 
 const WINDOWS_1252 = new TextDecoder('windows-1252')
 
-function marked(c: string, at: number, marks: ReturnType<typeof marksOf>): string {
+function marked(c: string, at: number, marks: ReturnType<typeof marksOf>, ofPiece: Looks): string {
   // A mark of a field stays, also when it was deleted: without one of the three the others say something else.
   if (c === FIELD || c === FIELD_RESULT || c === FIELD_END) return c
-  if (marks.isHidden(at)) return '\0'
-  return c === PARAGRAPH_END || c === CELL_END ? ending(c, marks.paragraph(at)) : c
+  if (marks.isDeleted(at, ofPiece) || marks.isSymbol(at)) return '\0'
+  // Also where it is hidden, the end of a paragraph keeps apart what stands before and after it, and so does the end of a cell.
+  if (c === PARAGRAPH_END || c === CELL_END) return ending(c, marks.paragraph(at))
+  return marks.isHidden(at, ofPiece) ? '\0' : c
 }
 
 function ending(c: string, { end, isInTable, heading }: Paragraph): string {
