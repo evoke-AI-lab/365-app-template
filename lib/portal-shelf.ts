@@ -17,6 +17,9 @@ const CALL_LIMIT_MS = 60_000
 /** With the mark at the beginning, if there is one: what comes back has to be what was sent. */
 const UTF_8 = new TextDecoder('utf-8', { ignoreBOM: true })
 
+/** What the portal takes as a version. `none` is its word for "nothing is there". */
+const VERSION = /^(?!none$)[A-Za-z0-9._-]{1,64}$/
+
 type List = { keeps: false } | { keeps: true; itemBytes: number; items: { key: string; version: string }[] }
 
 class Refused extends Error {
@@ -24,6 +27,14 @@ class Refused extends Error {
   constructor(readonly code: string, readonly version?: string | null) {
     super(`The 365 account refused: ${code}`)
   }
+}
+/**
+ * The version that a call goes over, for `x-365-over`. Without a version in it nothing is sent: an empty header may be dropped on the
+ * way, and a deletion without it takes whatever is there.
+ */
+function named(over: string): string {
+  if (!VERSION.test(over)) throw new Refused('no version')
+  return over
 }
 const isRefusedAs = (code: string, e: unknown): e is Refused => e instanceof Refused && e.code === code
 /** What is there instead of the version that a call named, by the portal's refusal. Every other failure stays one. */
@@ -91,7 +102,7 @@ export function portalShelf(place: string): Account | null {
       try {
         await call(work, {
           method: 'PUT',
-          headers: { 'content-type': 'text/plain; charset=utf-8', 'x-365-version': mark, 'x-365-over': over ?? 'none' },
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'x-365-version': mark, 'x-365-over': over === null ? 'none' : named(over) },
           body,
           keepalive: body.length < KEEPALIVE_BELOW,
         })
@@ -103,12 +114,11 @@ export function portalShelf(place: string): Account | null {
     },
 
     async clear(over) {
-      try {
-        await call(work, { method: 'DELETE', headers: over === undefined ? undefined : { 'x-365-over': over } })
-        return true
-      } catch (e) {
-        return thereInstead(e)
-      }
+      const headers = over === undefined ? undefined : { 'x-365-over': named(over) }
+      const remove = (): Promise<true | Version> => call(work, { method: 'DELETE', headers }).then(() => true as const, thereInstead)
+      const answer = await remove()
+      // The very version that was to go: it arrived while the portal was answering, and nothing was deleted. Once more, and only once.
+      return answer !== true && answer.mark === over ? remove() : answer
     },
   }
 }
