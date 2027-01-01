@@ -19,6 +19,7 @@ describe('tokensOf', () => {
     expect(text).toContainEqual({ kind: 'text', text: '<b>', inside: 't' })
   })
 
+  // The result is the same when each `<` is searched to the end of the file. So only Vitest's limit of 5 seconds holds this.
   it('comes to an end soon with what never ends: a comment, a tag or a text that nothing closes, a hundred thousand times', () => {
     const broken = ['<!--', '<![CDATA[', '<!', '<', '</', '<a b="', '<a ', '<a="1" ', '<a b="<" ', ' b="<"', "<a b='<' ", '<a b="1" c', '</a ', '<a b = ']
     for (const some of broken) expect([...tokensOf(some.repeat(100_000))].length, some).toBeLessThan(200_001)

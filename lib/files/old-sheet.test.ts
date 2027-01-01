@@ -69,9 +69,15 @@ describe('an old Excel file', () => {
     expect(textOf(book([], cells, { kind: 1 }))).toEqual([])
   })
 
-  it('has a text whose end comes after a hundred thousand records with nothing in them', () => {
+  it('has a text whose end comes after a hundred thousand records with nothing in them, and takes none of them off the list, which moves all others', () => {
     const strings = [...record(0xfc, ...u32(1, 1), ...u16(2), 0, ...narrow('a')), ...Array<number[]>(100_000).fill(record(0x3c)).flat(), ...record(0x3c, 0, ...narrow('b'))]
-    expect(textOf(book(strings, record(0xfd, ...u16(0, 0, 0), ...u32(0))))).toEqual([['sheet "S1"', ['\tA', '1\tab']]])
+    const file = book(strings, record(0xfd, ...u16(0, 0, 0), ...u32(0)))
+    const shift = vi.spyOn(Array.prototype, 'shift')
+    const text = textOf(file)
+    const moves = shift.mock.calls.length
+    shift.mockRestore()
+    expect(text).toEqual([['sheet "S1"', ['\tA', '1\tab']]])
+    expect(moves).toBe(0)
   })
 
   it('has numbers as they are shown, however they are written, and none of a chart that lies on the sheet', () => {

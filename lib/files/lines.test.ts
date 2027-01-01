@@ -20,6 +20,7 @@ describe('the lines of a document', () => {
     expect(lines.whole()).toBe('one two\t\tthree\t\n## Title\nend')
   })
 
+  // The result is the same when each cell goes through the whole row again, which takes 12 seconds. So only Vitest's limit of 5 holds this.
   it('take a row of half a million cells, and a paragraph that begins with as many spaces', () => {
     const lines = new Lines(textAllowance())
     for (let n = 0; n < 500_000; n++) lines.endCell()

@@ -85,6 +85,12 @@ describe('a Pages document', () => {
     expect(() => document(text(2, 'x'), ...table(10, 'T', 1_000_000, Array<null[]>(99).fill([]), {}))).toThrow(why('tooLong'))
   })
 
+  it('is too long when only its two tables together pass the ceiling, which is one for the whole file', () => {
+    const lying = (id: number) => table(id, 'T', 1_000_000, Array<null[]>(26).fill([]), {})
+    for (const id of [10, 20]) expect(document(text(2, 'x'), ...lying(id))).toEqual([{ name: '', contents: [{ text: 'x' }] }])
+    expect(() => document(text(2, 'x'), ...lying(10), ...lying(20))).toThrow(why('tooLong'))
+  }, 20_000) // each table is read, which takes a second
+
   it('has a text that flows through several boxes once, and the caption of a picture only when it is shown', () => {
     const flowing = (id: number): Objects[number] => [id, 2011, { 1: { 1: {} }, 3: to(12), 4: to(13) }]
     const picture = (id: number, isHidden: number): Objects => [[id, 3005, { 1: { 11: to(id + 1), 13: isHidden } }], [id + 1, 633, { 1: { 1: {}, 4: to(id + 2) } }], text(id + 2, `caption ${isHidden}`)]
