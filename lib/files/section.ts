@@ -13,6 +13,9 @@ export type Reading = {
   pdf?: Uint8Array<ArrayBuffer>
 }
 
+/** The text of these, without the pictures among them. */
+export const textOf = (contents: Content[]): string => contents.flatMap((c) => ('text' in c ? [c.text] : [])).join('\n')
+
 /** Sections that are only text, each with one or more of them, without what says nothing. */
 export const textSections = (parts: [name: string, ...texts: string[]][]): Section[] =>
   parts.map(([name, ...texts]) => ({ name, contents: texts.filter((text) => text.trim()).map((text) => ({ text: text.trimEnd().replace(/^\n+/, '') })) }))

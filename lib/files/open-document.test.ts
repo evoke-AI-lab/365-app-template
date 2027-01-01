@@ -64,6 +64,13 @@ describe('an OpenDocument presentation', () => {
     ])
   })
 
+  it('has the remarks on a slide after it', () => {
+    const remark = '<office:annotation><dc:creator>Me</dc:creator><text:p>Too long?</text:p></office:annotation>'
+    expect(made('presentation', `<draw:page><draw:frame><draw:text-box><text:p>Title</text:p></draw:text-box></draw:frame>${remark}</draw:page>`)).toEqual([
+      { name: 'slide 1 of 1', contents: [{ text: 'Title' }, { text: 'Comments: Too long?' }] },
+    ])
+  })
+
   it('leaves out the place where the number of a slide will be', () => {
     expect(made('presentation', '<draw:page><draw:frame><draw:text-box><text:p>a <text:page-number>&lt;number&gt;</text:page-number></text:p></draw:text-box></draw:frame></draw:page>'))
       .toEqual([{ name: 'slide 1 of 1', contents: [{ text: 'a' }] }])
@@ -131,7 +138,7 @@ describe('an OpenDocument spreadsheet', () => {
       '<table:table-cell office:value-type="date" office:date-value="2026-12-30T12:00:00"><text:p>noon</text:p><draw:frame><draw:text-box><text:p>box</text:p></draw:text-box></draw:frame></table:table-cell>'
     const other = '<table:table table:name="file:///x.ods"><table:table-source/><table:table-row><table:table-cell><text:p>other</text:p></table:table-cell></table:table-row></table:table>'
     expect(made('spreadsheet', `<table:table table:name="S"><table:table-row>${cells}</table:table-row></table:table>${other}`)).toEqual([
-      { name: 'sheet "S"', contents: [{ text: '\tA\tB\n1\t27:05:00.5\t2026-12-30 12:00:00' }, { text: 'box' }] },
+      { name: 'sheet "S"', contents: [{ text: '\tA\tB\n1\t27:05:00.5\t2026-12-30 12:00:00' }, { text: 'box' }, { text: 'Comments on cells:\nA1: remark' }] },
     ])
   })
 })

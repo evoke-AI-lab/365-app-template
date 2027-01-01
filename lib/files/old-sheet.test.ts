@@ -81,9 +81,21 @@ describe('an old Excel file', () => {
     expect(textOf(book(all, cells))).toEqual([['sheet "S1"', ['\tA\tB\tC\tD', '1\t-7\t123.45\t1\t1905-01-01', '2\tFebruary\t12.5%\tTRUE\t#N/A']]])
   })
 
-  it('has what the boxes on a sheet say, after its cells, and leaves out the remarks beside them, as in a new file', () => {
-    const box = (kind: number, text: string) => [...record(0x5d, ...u16(0x15, 0x12, kind, 1)), ...record(0x01b6, ...u16(0, 0, 0, 0, 0, text.length, 16, 0, 0)), ...record(0x3c, 0, ...narrow(text)), ...record(0x3c, ...Array(16).fill(0))]
-    expect(textOf(book([], [...record(0x0203, ...u16(0, 0, 0), ...f64(1)), ...box(6, 'Hand in\nby Friday'), ...box(25, 'a remark'), ...box(2, '')]))).toEqual([['sheet "S1"', ['\tA', '1\t1'], ['Hand in', 'by Friday']]])
+  it('has what the boxes on a sheet say after its cells, and then the remarks beside these, each once and with the name of its cell', () => {
+    const box = (kind: number, number: number, text: string) => [
+      ...record(0x5d, ...u16(0x15, 0x12, kind, number)), ...record(0x01b6, ...u16(0, 0, 0, 0, 0, text.length, 16, 0, 0)), ...record(0x3c, 0, ...narrow(text)), ...record(0x3c, ...Array(16).fill(0)),
+    ]
+    const note = (row: number, column: number, number: number) => record(0x1c, ...u16(row, column, 0, number, 2), 0, ...narrow('Me'), 0)
+    const cells = [
+      ...record(0x0203, ...u16(0, 0, 0), ...f64(1)), ...box(6, 1, 'Hand in\nby Friday'), ...box(25, 2, 'Me:\na remark'), ...box(25, 3, 'of no cell'), ...box(2, 4, ''),
+      ...note(4, 27, 2), ...note(5, 27, 2), ...note(6, 0, 9),
+    ]
+    expect(textOf(book([], cells))).toEqual([['sheet "S1"', ['\tA', '1\t1'], ['Hand in', 'by Friday'], ['Comments on cells:', 'AB5: Me: a remark']]])
+  })
+
+  it('of Excel 5 has a long remark whole, which goes on in another record', () => {
+    const note = (row: number, text: string) => record(0x1c, ...u16(row, 1, text.length), ...narrow(text))
+    expect(textOf(book([], [...note(2, 'one '), ...note(0xffff, 'remark')], { version: 0x0500, name: [2, ...narrow('S1')] }))).toEqual([['sheet "S1"', ['Comments on cells:', 'B3: one remark']]])
   })
 
   it('of Excel 5 is read in the code page that it names', () => {

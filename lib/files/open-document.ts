@@ -4,7 +4,7 @@ import { once } from './lines'
 import { OpenBody } from './open-body'
 import { OpenHidden } from './open-hidden'
 import { openSheetSections } from './open-sheet'
-import type { Content, Reading, Section } from './section'
+import { textOf, type Reading, type Section } from './section'
 import { FileProblem } from './types'
 import { tokensOf, type XmlToken } from './xml'
 import { unzipped } from './zip'
@@ -60,8 +60,9 @@ function slideSections(tokens: Iterable<XmlToken>, allowed: Allowance, wordsOf: 
     slides.at(-1)?.take(token)
   }
   return slides.map((slide, n) => {
-    const said = textOf(slide.notes)
-    return { name: `slide ${n + 1} of ${slides.length}`, contents: [...slide.contents, ...(said ? [{ text: `Speaker's notes: ${said}` }] : [])] }
+    const said = textOf(slide.notes), remarks = textOf(slide.comments)
+    const beside = [said && `Speaker's notes: ${said}`, remarks && `Comments: ${remarks}`].filter(Boolean).map((text) => ({ text }))
+    return { name: `slide ${n + 1} of ${slides.length}`, contents: [...slide.contents, ...beside] }
   })
 }
 
@@ -76,5 +77,3 @@ function objectWords(xml: string, allowed: Allowance): string {
   const words = formula.trim() || textOf(bodyOf(xml, allowed).contents)
   return words && `[${formula.trim() ? 'Formula' : isChart ? 'Chart' : 'Object'}: ${words}]`
 }
-
-const textOf = (contents: Content[]) => contents.flatMap((c) => ('text' in c ? [c.text] : [])).join('\n')

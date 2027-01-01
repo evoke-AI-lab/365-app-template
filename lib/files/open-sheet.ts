@@ -3,8 +3,8 @@ import { lengthText, momentText, WHOLE, type Moment } from './moment'
 import { percent, shownNumber } from './number-format'
 import { NOT_TEXT, OpenBody, oneSpace, spaces } from './open-body'
 import { OpenFormats } from './open-format'
-import type { Section } from './section'
-import { oneLine, tableText, type Row } from './table'
+import { textOf, type Section } from './section'
+import { oneLine, remarksText, tableText, type Remark, type Row } from './table'
 import { FileProblem } from './types'
 import type { XmlToken } from './xml'
 
@@ -44,6 +44,8 @@ class OpenSheet {
   isOfAnotherFile = false
   private readonly rows: Row[] = []
   private readonly drawn: OpenBody
+  private readonly remarks: Remark[] = []
+  private remark: OpenBody | null = null
   private shapes = 0 // that are open, one inside the other
   private readonly columns = new ColumnStyles()
   private row = { number: 1, times: 1, style: undefined as string | undefined, cells: [] as string[], column: 0, filled: 0 }
@@ -59,17 +61,31 @@ class OpenSheet {
 
   get section(): Section {
     const text = tableText(this.rows, this.allowed)
-    return { name: `sheet "${this.name}"`, contents: [...(text ? [{ text }] : []), ...this.drawn.contents] }
+    const remarks = remarksText(this.remarks)
+    return { name: `sheet "${this.name}"`, contents: [...(text ? [{ text }] : []), ...this.drawn.contents, ...(remarks ? [{ text: remarks }] : [])] }
   }
 
   take(token: XmlToken): void {
-    const isShape = token.kind !== 'text' && NOT_TEXT.has(token.name)
-    if (isShape) this.shapes += token.kind === 'open' ? 1 : -1
-    if (isShape || this.shapes > 0) this.drawn.take(token)
+    if (token.kind !== 'text' && NOT_TEXT.has(token.name)) {
+      if (token.kind === 'open' && this.shapes++ === 0 && token.name === 'annotation') this.remark = new OpenBody(this.allowed)
+      this.beside.take(token)
+      if (token.kind === 'close' && --this.shapes === 0) this.endRemark()
+    } else if (this.shapes > 0) this.beside.take(token)
     else if (token.kind === 'text') {
       if (this.isParagraph) this.add(oneSpace(token.text))
     } else if (token.kind === 'open') this.open(token.name, token.attributes)
     else this.close(token.name)
+  }
+
+  /** What stands in a cell and is not its text: a remark, or a shape of which the sheet has many. */
+  private get beside(): OpenBody {
+    return this.remark ?? this.drawn
+  }
+
+  private endRemark(): void {
+    const text = textOf(this.remark?.comments ?? [])
+    if (text) this.remarks.push({ row: this.row.number - 1, column: this.row.column, text })
+    this.remark = null
   }
 
   private add(text: string): void {
