@@ -38,7 +38,33 @@ function word(pieces: [text: string, isNarrow: boolean][], flags = 0, version = 
     at += text.length * (isNarrow ? 1 : 2)
   }
   view.setUint32(0x4c, count, true)
-  return { main, table, file: () => compound({ WordDocument: main, '0Table': table }) }
+  return { main, table, file: (more: Record<string, Uint8Array> = {}) => compound({ WordDocument: main, '0Table': table, ...more }) }
+}
+
+/** The list of what is said about characters, or of what is said about paragraphs. */
+const CHARACTERS = 12, PARAGRAPHS = 13
+
+/**
+ * Says something about the text of a file of one narrow piece: `runs` are the changes to so many characters after each other. They
+ * stand on a page of their own, which the list names `times` times.
+ */
+function say({ main, table }: ReturnType<typeof word>, list: number, runs: [length: number, ...changes: number[]][], times = 1) {
+  const number = list === CHARACTERS ? 6 : 7, step = list === CHARACTERS ? 1 : 13
+  const page = new DataView(main.buffer, number * 512, 512), names = new DataView(table.buffer, list === CHARACTERS ? 1024 : 2048)
+  let at = 1024, free = 510
+  for (const [n, [length, ...changes]] of runs.entries()) {
+    const said = list === CHARACTERS ? [changes.length, ...changes] : [0, Math.ceil(changes.length / 2) + 1, 0, 0, ...changes]
+    free -= said.length + (said.length % 2)
+    for (const [i, byte] of said.entries()) page.setUint8(free + i, byte)
+    page.setUint32(n * 4, at, true)
+    page.setUint32(n * 4 + 4, (at += length), true)
+    page.setUint8((runs.length + 1) * 4 + n * step, free / 2)
+  }
+  page.setUint8(511, runs.length)
+  for (let n = 0; n < times; n++) names.setUint32((times + 1 + n) * 4, number, true)
+  const head = new DataView(main.buffer, 0x9a + list * 8)
+  head.setUint32(0, names.byteOffset, true)
+  head.setUint32(4, 4 + times * 8, true)
 }
 
 describe('an old Word file', () => {
@@ -69,6 +95,25 @@ describe('an old Word file', () => {
   it('has a word that stands under its pinyin, which Word keeps as a formula without a result', () => {
     const { file } = word([['學\x13 EQ \\* jc2 \\* "Font:Arial" \\* hps11 \\o\\ad(\\s\\up 10(xí),習)\x15\x13 EQ \\f(1,2)\x15。\r', false]])
     expect(read(file())).toEqual([{ name: '', contents: [{ text: '學習。' }] }])
+  })
+
+  it('reads each page once, and what a table says elsewhere too, or a small file would be read for an hour', () => {
+    const table = () => word([['a\x07b\x07\x07', true]])
+    const inTable = [0x16, 0x24, 1], rowEnd = [0x17, 0x24, 1], elsewhere = (place: number) => [0x46, 0x66, place, 0, 0, 0]
+    const good = table()
+    say(good, PARAGRAPHS, [[2, ...inTable], [2, ...inTable], [1, ...elsewhere(2)]])
+    expect(read(good.file({ Data: Uint8Array.from([9, 9, 6, 0, ...inTable, ...rowEnd]) }))).toEqual([{ name: '', contents: [{ text: 'a\tb' }] }])
+
+    const twice = table()
+    say(twice, PARAGRAPHS, [[5, ...inTable]], 2)
+    expect(() => read(twice.file())).toThrow(expect.objectContaining({ why: 'damaged' }))
+    // Two places of 150 bytes in a stream of 200. One of them alone can be.
+    const Data = Uint8Array.from({ length: 200 }, (_, n) => (n === 0 || n === 2 ? 150 : 0))
+    const same = table(), onEachOther = table()
+    say(same, PARAGRAPHS, [[2, ...elsewhere(2)], [3, ...elsewhere(2)]])
+    say(onEachOther, PARAGRAPHS, [[2, ...elsewhere(0)], [3, ...elsewhere(2)]])
+    expect(read(same.file({ Data }))).toHaveLength(1)
+    expect(() => read(onEachOther.file({ Data }))).toThrow(expect.objectContaining({ why: 'damaged' }))
   })
 
   it('that somebody locked says so, and so does one from before 1997, which is laid out in another way', () => {
