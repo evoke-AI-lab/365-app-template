@@ -1,8 +1,9 @@
 import { strToU8, zipSync } from 'fflate'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fixture } from './fixtures'
 import { readBroken } from './fixtures/broken'
 import { readOpenDocument } from './open-document'
+import { OpenFormats } from './open-format'
 
 const read = (name: string) => readOpenDocument(fixture(name)).sections
 const zip = (parts: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(parts).map(([path, text]) => [path, strToU8(text)])))
@@ -128,6 +129,13 @@ describe('an OpenDocument spreadsheet', () => {
     const long = row(20_000, cell(1, 'x'.repeat(1000)))
     expect(sheet(long, 2)).toHaveLength(2)
     expect(() => sheet(long, 50)).toThrow(why('tooLong'))
+  })
+
+  it('is too long when its rows never end, before more cells are written out than there may be', () => {
+    const cells = vi.spyOn(OpenFormats.prototype, 'of') // it is asked once for each cell, which says here that it is 16,384 of them
+    onTestFinished(() => cells.mockRestore())
+    expect(() => sheet(`<table:table-row>${cell(16_384, 'x')}</x>`.repeat(2000))).toThrow(why('tooLong'))
+    expect((cells.mock.calls.length - 1) * 16_384).toBeLessThanOrEqual(5_000_000) // the last one was refused
   })
 
   it('is read when it is full to the last row that there is, and counts each cell once', () => {
