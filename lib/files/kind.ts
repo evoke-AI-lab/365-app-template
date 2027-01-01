@@ -16,7 +16,9 @@ const OFFICE: [OfficeKind, RegExp][] = [
 ]
 
 /** MP3 with and without a title, AAC, WAV, Ogg and FLAC. */
-const SOUND = /^(ID3[\x02-\x04]|\xff[\xe2-\xe7\xf0-\xfd]|RIFF[^]{4}WAVE|OggS|fLaC)/
+const SOUND = /^(ID3[\x02-\x04]|\xff[\xe2-\xe7\xf0-\xfd]|RIFF[^]{4}WAVE|OggS\0|fLaC[\0\x80])/
+/** PNG, JPEG, BMP, TIFF and WebP. A BMP has four zeros after its size, and a table of somebody's BMI has not. */
+const PICTURE = /^(\x89PNG|\xff\xd8\xff|BM[^]{4}\0{4}|II\*\0|MM\0\*|RIFF[^]{4}WEBP)/
 /** What Google Drive puts on a computer: the address of a document, and nothing of what it says. */
 const GOOGLE = /\.g(doc|sheet|slides|draw|form)$/
 /** Such a file says what it is as the first thing in its zip, unless somebody packed it again. */
@@ -34,8 +36,10 @@ export function kindOf(name: string, type: string, head: Uint8Array): Kind {
   const lower = name.toLowerCase()
   const office = OFFICE.find(([, pattern]) => pattern.test(lower) || pattern.test(type))?.[0]
   const start = String.fromCharCode(...head.subarray(0, 1024))
+  const isText = looksLikeText(head)
 
-  if (start.includes('%PDF-')) return 'pdf'
+  // Some programs put something before a PDF. A text may have these letters too, in a program that makes one.
+  if (start.startsWith('%PDF-') || (start.includes('%PDF-') && (!isText || lower.endsWith('.pdf') || type === 'application/pdf'))) return 'pdf'
   if (OPEN_DOCUMENT.test(start)) return 'openDocument'
   if (start.startsWith('PK\x03\x04')) {
     if (office) return office
@@ -44,15 +48,15 @@ export function kindOf(name: string, type: string, head: Uint8Array): Kind {
   }
   // The container of the old Office files, and of a new one with a password. Which it is stands further inside.
   if (start.startsWith('\xd0\xcf\x11\xe0')) return 'oldOffice'
-  if (/^(\x89PNG|\xff\xd8\xff|GIF8|BM|II\*\0|MM\0\*)/.test(start) || /^RIFF[^]{4}WEBP/.test(start)) return 'picture'
-  const brand = /^[^]{4}ftyp([^]{4})/.exec(start)?.[1]
+  if (PICTURE.test(start) || (!isText && /^GIF8[79]a/.test(start))) return 'picture'
+  const brand = /^\0[^]{3}ftyp([^]{4})/.exec(start)?.[1] // before it stands how long this part is, which is never much
   if (brand && /^(hei|hev|mif1|msf1|avi)/.test(brand)) return 'picture'
   if (/^M4[AB]/.test(brand ?? '') || (SOUND.test(start) && !type.startsWith('video/'))) no('sound')
   // A recording may be in the container of a video. Then only its type says so.
-  if (brand || start.startsWith('\x1aE\xdf\xa3') || /^(RIFF[^]{4}AVI |OggS)/.test(start)) return type.startsWith('audio/') ? no('sound') : 'video'
+  if (brand || start.startsWith('\x1aE\xdf\xa3') || /^(RIFF[^]{4}AVI |OggS\0)/.test(start)) return type.startsWith('audio/') ? no('sound') : 'video'
   if (lower.endsWith('.svg') || type === 'image/svg+xml') return 'picture'
   if (start.startsWith('{\\rtf')) return 'rtf'
-  if (looksLikeText(head)) return GOOGLE.test(lower) ? no('google') : 'text'
+  if (isText) return GOOGLE.test(lower) ? no('google') : 'text'
   if (type.startsWith('image/')) return 'picture'
   if (type.startsWith('audio/')) no('sound')
   return type.startsWith('video/') ? 'video' : no('unsupported')

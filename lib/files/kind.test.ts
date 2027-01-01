@@ -16,6 +16,10 @@ describe('kindOf', () => {
     expect(why('image', '\x89PNG\r\n\x1a\n')).toBe('picture')
     expect(why('photo.png', '\xff\xd8\xff\xe0')).toBe('picture')
     expect(why('a', 'RIFF\x10\0\0\0WEBPVP8 ')).toBe('picture')
+    expect(why('a', 'BM\x36\x10\0\0\0\0\0\0\x36\0\0\0')).toBe('picture')
+    expect(why('a', 'GIF89a\x10\0\x10\0\x80\0\0')).toBe('picture')
+    expect(why('scan', '\0\0junk before it\n%PDF-1.4')).toBe('pdf')
+    for (const [name, type] of [['scan.PDF', ''], ['scan', 'application/pdf']]) expect(why(name, 'junk before it\n%PDF-1.4', type)).toBe('pdf')
     expect(why('IMG_1.HEIC', '\0\0\0\x24ftypheic')).toBe('picture')
     expect(why('IMG_2.MOV', '\0\0\0\x14ftypqt  ')).toBe('video')
     expect(why('clip.mp4', '\0\0\0\x20ftypisom')).toBe('video')
@@ -57,6 +61,12 @@ describe('kindOf', () => {
     expect(why('utf16.txt', '\xff\xfeH\0i\0')).toBe('text')
     expect(why('program.exe', 'MZ\x90\0\x03')).toBe('no: unsupported')
     expect(why('drawing.svg', '<svg xmlns="…">', 'image/svg+xml')).toBe('picture')
+  })
+
+  it('takes a text as text that begins like a picture, a video, a sound or a PDF', () => {
+    for (const start of ['BMI,Height\n21.5,160\n', 'BM is a unit\n', 'GIF89a is a format', 'The ftyp box\n', 'OggS is a mark', 'fLaC is one too', 'ID3 is a tag', '# makes %PDF-1.4 files\nimport x\n', 'From: a\r\n\r\n%PDF-1.4']) {
+      expect(why('notes', start), start).toBe('text')
+    }
   })
 
   it('takes every kind of text on the list of the AI provider as text, whatever type a browser gives it', () => {
