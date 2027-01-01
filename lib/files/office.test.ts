@@ -85,15 +85,26 @@ describe('an Excel file', () => {
     const [{ contents }] = book('<row><c><v>1</v></c><c/><c><v>3</v></c></row>'.repeat(200_000))
     const lines = (contents[0] as { text: string }).text.split('\n')
     expect([lines.length, lines[0], lines.at(-1)]).toEqual([200_001, '\tA\tB\tC', '200000\t1\t\t3'])
-  })
+  }, 20_000) // half a second by itself, and several where CI runs all tests twice at once
 
   it('writes a date, a time and a percentage as Excel shows them', () => {
-    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d"/><numFmt numFmtId="165" formatCode="[Red]0.0;&quot;day&quot;"/></numFmts>' +
-      '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="20"/><xf numFmtId="9"/><xf numFmtId="165"/></cellXfs></styleSheet>'
-    const cells = [[0, 46_386], [1, 46_386], [2, 46_386.5], [3, 0.375], [4, 0.07], [5, 1.5]].map(([s, v], n) => `<c r="${'ABCDEF'[n]}1" s="${s}"><v>${v}</v></c>`).join('')
+    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d"/><numFmt numFmtId="165" formatCode="[Red]0.0;&quot;day&quot;"/><numFmt numFmtId="166" formatCode="[h]:mm"/></numFmts>' +
+      '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="20"/><xf numFmtId="9"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="31"/></cellXfs></styleSheet>'
+    const cells = [[0, 46_386], [1, 46_386], [2, 46_386.5], [3, 0.375], [4, 0.07], [5, 1.5], [6, 1.5], [7, 46_387]].map(([s, v], n) => `<c r="${'ABCDEFGH'[n]}1" s="${s}"><v>${v}</v></c>`).join('')
     const text = (sections: ReturnType<typeof book>) => (sections[0].contents[0] as { text: string }).text.split('\n')[1]
-    expect(text(book(`<row r="1">${cells}</row>`, { 'xl/styles.xml': styles }))).toBe('1\t46386\t2026-12-30\t2026-12-30 12:00:00\t09:00:00\t7%\t1.5')
+    expect(text(book(`<row r="1">${cells}</row>`, { 'xl/styles.xml': styles }))).toBe('1\t46386\t2026-12-30\t2026-12-30\t09:00\t7%\t1.5\t36:00\t2026-12-31')
     expect(text(book('<row r="1"><c r="A1" s="1"><v>0</v></c></row>', { 'xl/styles.xml': styles }, '<workbookPr date1904="1"/>'))).toBe('1\t1904-01-01')
+  })
+
+  it('has the day of a date whose weekday stands beside it, as in the long date of a British or a Chinese Excel', () => {
+    const codes = ['[$-809]dddd\\,\\ d\\ mmmm\\ yyyy;@', 'yyyy&quot;年&quot;m&quot;月&quot;d&quot;日&quot;\\ dddd', 'yyyy/m/d\\ ddd', 'mm/dd\\ ddd', 'hh:mm\\ mm/dd/yyyy']
+    const styles = `<styleSheet><numFmts>${codes.map((code, n) => `<numFmt numFmtId="${164 + n}" formatCode="${code}"/>`).join('')}</numFmts>` +
+      `<cellXfs>${codes.map((_, n) => `<xf numFmtId="${164 + n}"/>`).join('')}</cellXfs></styleSheet>`
+    const row = (number: number, day: number) => `<row r="${number}">${codes.map((_, n) => `<c s="${n}"><v>${day}</v></c>`).join('')}</row>`
+    const [{ contents }] = book(row(1, 46_387) + row(2, 46_388.5), { 'xl/styles.xml': styles })
+    expect((contents[0] as { text: string }).text.split('\n').slice(1)).toEqual([
+      '1\t2026-12-31\t2026-12-31\t2026-12-31\tThursday 31 December\t2026-12-31', '2\t2027-01-01\t2027-01-01\t2027-01-01\tFriday 1 January\t2027-01-01 12:00',
+    ])
   })
 
   it('has the pictures and charts that lie on a sheet, and leaves out an empty one', () => {
@@ -101,6 +112,27 @@ describe('an Excel file', () => {
     const sheet = { 'xl/worksheets/sheet1.xml': '<worksheet><sheetData/><drawing r:id="r1"/></worksheet>', 'xl/worksheets/_rels/sheet1.xml.rels': rels(['r1', '../drawings/drawing1.xml']) }
     const [{ contents }] = book('', { ...sheet, 'xl/drawings/drawing1.xml': '<xdr:pic><a:blip r:embed="r1"/></xdr:pic>', 'xl/drawings/_rels/drawing1.xml.rels': rels(['r1', '../media/image1.png']), 'xl/media/image1.png': 'PNG' })
     expect(contents).toEqual([{ picture: 'xl/media/image1.png' }])
+  })
+})
+
+describe('an Office file that names one part of it again and again', () => {
+  const headers = (times: number, header: string) => zip({
+    'word/document.xml': p('x'), 'word/header1.xml': header,
+    'word/_rels/document.xml.rels': rels(...Array.from({ length: times }, (_, n): [string, string] => [`r${n}`, 'header1.xml'])),
+  })
+
+  it('is too long when that makes too much text, and damaged when it makes too much to read and says nothing', () => {
+    expect(readOffice('word', headers(50, p('Form 1'))).sections.at(-1)).toEqual({ name: 'headers and footers', contents: [{ text: 'Form 1' }] })
+    expect(() => readOffice('word', headers(1000, p('x'.repeat(100_000))))).toThrow(expect.objectContaining({ why: 'tooLong' }))
+    expect(() => readOffice('word', headers(1000, `<!--${'x'.repeat(1_000_000)}-->`))).toThrow(expect.objectContaining({ why: 'damaged' }))
+  })
+})
+
+describe('an Office file of a few kilobytes', () => {
+  it('is too long when it unpacks to a thousand times as much, which would fill the memory', () => {
+    const file = zip({ 'word/document.xml': `<w:p>${' '.repeat(60_000_000)}</w:p>` })
+    expect(file.length).toBeLessThan(100_000)
+    expect(() => readOffice('word', file)).toThrow(expect.objectContaining({ why: 'tooLong' }))
   })
 })
 

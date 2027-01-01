@@ -83,14 +83,16 @@ App 有兩種執行方式：
 |---|---|---|
 | 去哪裏 | 365 的 AI 閘口，再去 OpenAI | `AI_BASE_URL` |
 | key | App 沒有 key，`lib/ai.ts` 送出用戶的憑證 | 你自己的 `AI_API_KEY` |
-| 模型 | 由 365 決定 | `AI_MODEL` |
+| 模型 | 入口網站為 App 設定的預設模型，或 App 指明而又可以使用的模型 | `AI_MODEL` |
 | 用量 | 365 按 OpenAI 回報的 token 計算，記在用戶和 App 名下，由用戶的 AI 額度扣除 | 只有你的 AI 服務知道 |
 
 所以在 365 之下，App 不用計算、儲存或顯示用量：頂部會顯示用戶還剩百分之幾，詳情在 365 的「額度和用量」頁。不經 `lib/ai.ts` 的呼叫（例如加入 OpenAI 的 SDK）不會被計算，所以不可以這樣做。
 
+想指明模型的話，在 `streamChat()` 或 `chatJson()` 的選項加上 `model`，用入口網站裏的模型名稱。超級管理員已為這個 App 勾選該模型，而模型又在啟用中，App 才會得到它；否則用入口網站為 App 設定的預設模型，再不然用入口網站的預設模型。呼叫不會因為這個名稱而被拒絕，但 App 不會得知回答的是哪個模型：`streamChat()` 給的是文字，`chatJson()` 給的是 `read` 傳回的內容。App 可以用哪些模型，在入口網站的 App 表格裏設定，不在 App 的程式或 `365.json` 裏。檔案一次放不下時，`aiRoute` 讓 AI 為每一部分寫的筆記，一律由入口網站為 App 設定的預設模型撰寫，不論回答時指明哪個模型。獨立模式不理會這個選項，只看 `AI_MODEL`。
+
 要用的只有五件：`aiRoute()` 建立 route，裏面用 `streamChat()` 取得文字，或用 `chatJson()` 按 JSON schema 取得資料（例如一份測驗）；在瀏覽器用 `useAnswer()` 顯示答案，用 `<AiNotice>` 說明為甚麼沒有答案。例子見 `app/api/chat/route.ts` 和 `app/DemoForm.tsx`，規則見 `AGENTS.md` 的「AI」。
 
-#### 圖片、資料夾、PDF、Office 檔案和影片
+#### 圖片、資料夾、PDF、文件和影片
 
 用戶可以把檔案或整個資料夾加到問題裏，大小和數目不限。示範頁已經做好：在 route 加 `question`，在頁面用 `<FilePicker>`，再呼叫 `ask(body, files)`。
 
@@ -98,14 +100,17 @@ App 有兩種執行方式：
 |---|---|
 | 相片、截圖 | 全部像素（最多約 3,000 萬），所以細字也看得清。拍攝地點等資料不會送出 |
 | PDF | 每頁一張圖，連同頁上的文字；掃描本會用較高解像度 |
-| Word、PowerPoint、Excel | 文字、表格、圖表的數字、講者備註和裏面的圖片 |
+| Word、PowerPoint、Excel、OpenDocument（`.odt`、`.odp`、`.ods`） | 文字、表格、圖表的數字、講者備註和裏面的圖片 |
+| 舊版 Office（`.doc`、`.ppt`、`.xls`）、RTF、Pages、Keynote、Numbers | 文字、表格和講者備註。裏面的圖片和圖表不會讀，AI 會知道這一點；要讀的話先存成 PDF |
 | 影片 | 每秒一張畫面，一段影片最多 300 張，並附時間。聲音不會讀 |
-| 文字、CSV、程式碼 | 原文，包括 Big5 和 UTF-16 |
+| 文字、CSV、HTML、電郵（`.eml`）、字幕、程式碼 | 原文，包括 Big5 和 UTF-16 |
 
 - **檔案由瀏覽器讀取，** 不會上傳到 App 的伺服器儲存。送出的只有讀到的圖片和文字，經 App 和 365 去到 OpenAI。
 - **一次放不下就分開送。** AI 先為每一部分寫筆記，最後按筆記回答。中途失敗的話，再按一次「傳送」會由未讀的部分繼續，已讀的不用再付。
 - **AI 只知道檔案的編號，** 不知道檔案名稱，除非用戶在問題中寫出名稱，因為檔案名稱常常是學生姓名。
-- **讀不到的檔案** 會在旁邊寫明原因，其他照讀。舊版 Office（`.doc`、`.xls`、`.ppt`）、有密碼的檔案和錄音不支援。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
+- **AI 得到的，是讀者在頁面上看到的內容。** Word、RTF 和 `.odt` 的隱藏文字，以及修訂中已刪除的文字，都不會給 AI；隱藏的工作表則會照讀。註解會讀，但 `.xlsx`、`.pptx` 和 `.ppt` 的除外。日期和時間按儲存格的格式：只顯示月份的，就只有月份；`[h]:mm` 是時數。Symbol 字型的符號會變成相應的字，例如 Ω 和 ≤。
+- **沒有讀的，AI 會知道：** 上面三種檔案的註解、數字旁邊的單位（例如貨幣）、Numbers 樞紐分析表的總計，以及只有原來字型才看得出的符號（AI 得到 �）。`.ods` 和 `.odp` 的隱藏文字則會照讀，AI 會知道可能有這些文字，但不知道是哪些。答案要靠這些的話，先把檔案存成 PDF。
+- **讀不到的檔案** 會在旁邊寫明原因和可以怎樣做，其他照讀。不支援的有：有密碼的檔案、錄音、壓縮檔、Google 的連結檔（例如 `.gdoc`、`.gsheet`、`.gform`）、1997 年之前的 Office 格式（Word 95、PowerPoint 95、Excel 4 或更早），以及文字超過 5,000 萬字的 Word、PowerPoint、Excel、RTF、OpenDocument、Pages、Keynote 和 Numbers 檔案；純文字檔案（例如 CSV）沒有字數上限，但不可以大於 500 MB。Pages、Keynote、Numbers 讀 2013 年或以後的版本；沒有文字的只看首頁的圖片，更早的要檔案裏有 PDF 預覽才讀到。iPhone 的 HEIC 相片在 Safari 可以讀，在 Chrome 要先轉成 JPEG。
 - **獨立模式：** 模型要懂得看圖。`gpt-6-luna` 可以。模型不認識 `detail: original` 的話，在環境變數設 `AI_PICTURE_DETAIL=high`。
 - **沒有用 AI 的 App** 也帶着這些程式碼，但不會送到瀏覽器：`usesAi` 是 `false` 時，建置不會放入讀 PDF 的檔案。
 
@@ -322,14 +327,16 @@ The browser calls a route of the app, the route calls `lib/ai.ts`, and that call
 |---|---|---|
 | Goes to | 365's AI gateway, and from there to OpenAI | `AI_BASE_URL` |
 | Key | The app has none; `lib/ai.ts` sends the user's identity token | Your own `AI_API_KEY` |
-| Model | 365 decides | `AI_MODEL` |
+| Model | The app's default in the portal, or one that the app names and may use | `AI_MODEL` |
 | Use | 365 counts it by the tokens that OpenAI reports, for that user and app, and takes it from the user's AI credit | Only your AI service knows |
 
 So under 365 an app does not count, store or show use: the bar on top shows what percentage the user has left, and 365's "Credit and usage" page the rest. A call that goes past `lib/ai.ts` (with OpenAI's SDK, for example) is not counted, so do not make one.
 
+To name a model, add `model` to the options of `streamChat()` or `chatJson()`, by the portal's name for it. The app gets that model when a super admin has ticked it for the app and it is switched on; otherwise the app's own default in the portal, or else the portal's default. The call is not refused because of the name, but the app is not told which model answered: `streamChat()` gives the text, `chatJson()` what `read` returns. Which models an app may use is set in the app's form in the portal, not in the app's code or `365.json`. The notes that `aiRoute` takes of files that do not fit into one request are written by the app's default model in the portal, whatever model the answer names. A copy on its own ignores the option: `AI_MODEL` decides there.
+
 There are only five things to use: `aiRoute()` makes the route, and in it `streamChat()` gets a text, or `chatJson()` gets data in the shape of a JSON schema (a quiz, for example); in the browser `useAnswer()` shows the answer, and `<AiNotice>` says why there is none. See `app/api/chat/route.ts` and `app/DemoForm.tsx` for an example, and "AI" in `AGENTS.md` for the rules.
 
-#### Pictures, folders, PDF, Office files and video
+#### Pictures, folders, PDF, documents and video
 
 A user can add files or a whole folder to a question, of any size and number. The demo page has it all: `question` in the route, `<FilePicker>` on the page, and `ask(body, files)`.
 
@@ -337,14 +344,17 @@ A user can add files or a whole folder to a question, of any size and number. Th
 |---|---|
 | Photo, screenshot | Every pixel (up to about 30 million), so that small print can be read. Where it was taken is not sent |
 | PDF | A picture of each page, and the text on it; a scan at a higher resolution |
-| Word, PowerPoint, Excel | The text, tables, the numbers of charts, speaker's notes, and the pictures inside |
+| Word, PowerPoint, Excel, OpenDocument (`.odt`, `.odp`, `.ods`) | The text, tables, the numbers of charts, speaker's notes, and the pictures inside |
+| Old Office (`.doc`, `.ppt`, `.xls`), RTF, Pages, Keynote, Numbers | The text, tables and speaker's notes. Pictures and charts inside are not read, and the AI is told so; to have them read, save the file as a PDF first |
 | Video | A picture a second, at most 300 for one video, each with its time. The sound is not read |
-| Text, CSV, code | As it is, also in Big5 and UTF-16 |
+| Text, CSV, HTML, email (`.eml`), subtitles, code | As it is, also in Big5 and UTF-16 |
 
 - **The browser reads the files.** None is stored on the app's server. Only the pictures and texts that were read are sent, through the app and 365, to OpenAI.
 - **What does not fit into one request goes in parts.** The AI takes notes on each part, and answers from the notes. After a failure, "Send" goes on with the parts that are missing; what was read is not paid for again.
 - **The AI knows a file by its number,** and by its name only when the user writes the name in the question, because the name is often a pupil's.
-- **A file that cannot be read** says why beside it, and the others are read. Old Office files (`.doc`, `.xls`, `.ppt`), files with a password and sound recordings are not supported. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
+- **The AI gets what a reader of the page gets.** Hidden text in Word, RTF and `.odt` is not given to it, and nor is text that was deleted while changes were followed; a hidden sheet is read. Comments are read, but not those of `.xlsx`, `.pptx` and `.ppt`. A date or a time is given as far as its cell shows it: only the month where there is only the month, and hours for `[h]:mm`. A symbol of the font Symbol becomes its letter, such as Ω or ≤.
+- **What is not read, the AI is told:** the comments of those three kinds, the unit beside a number (a currency, for example), the totals of a pivot table in Numbers, and a symbol that only its own font explains, for which the AI gets a �. Hidden text in `.ods` and `.odp` is read like the rest, and the AI is told that there may be some, but not which it is. When the answer depends on these, save the file as a PDF first.
+- **A file that cannot be read** says beside it why, and what to do, and the others are read. Not supported are files with a password, sound recordings, zips, links to anything at Google (such as `.gdoc`, `.gsheet`, `.gform`), formats of Office from before 1997 (Word 95, PowerPoint 95, Excel 4 or older), and Word, PowerPoint, Excel, RTF, OpenDocument, Pages, Keynote and Numbers files with more than 50 million characters of text. A plain text, such as a CSV, may have any number of characters, but not more than 500 MB. Pages, Keynote and Numbers files are read from the versions of 2013 on; one without text gives only the picture of its first page, and an older one is read when it has a PDF preview inside. Safari reads the HEIC photos of an iPhone; for Chrome they have to be JPEG first.
 - **Standalone:** the model has to understand pictures. `gpt-6-luna` does. If yours does not know `detail: original`, set `AI_PICTURE_DETAIL=high` in the environment.
 - **An app without AI** has this code too, but no browser gets it: with `usesAi` set to `false` the build leaves out what reads a PDF.
 
