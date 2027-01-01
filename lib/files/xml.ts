@@ -12,7 +12,7 @@ export type XmlToken =
 // No part of a tag goes past the next `<`, which XML allows in none of them. Otherwise each `<` of a broken file is searched to its end.
 const TOKEN = /<!--(?:[^]*?-->|[^]*)|<!\[CDATA\[([^]*?)(?:\]\]>|$)|<[?!][^>]*(?:>|$)|<\/([^\s<>]+)\s*>|<([^\s/<>]+)((?:\s+[^\s<=>/]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|([^<]+)/g
 const ATTRIBUTE = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const ENTITIES = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]])
 
 /** No program puts so many elements into each other, and each of them takes memory. */
 const MOST_DEPTH = 10_000
@@ -21,7 +21,7 @@ const local = (name: string) => name.slice(name.indexOf(':') + 1)
 
 function unescaped(s: string): string {
   return s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex?: string, decimal?: string, name?: string) => {
-    if (name) return ENTITIES[name] ?? all
+    if (name) return ENTITIES.get(name) ?? all
     const code = hex ? parseInt(hex, 16) : Number(decimal)
     return code <= 0x10ffff ? String.fromCodePoint(code) : all
   })

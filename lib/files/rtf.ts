@@ -10,20 +10,21 @@ type PartName = 'text' | 'boxes' | 'headers' | 'footnotes' | 'comments'
 type State = { part: PartName | null; isFonts: boolean; isStyles: boolean; font: number; fallback: number; isDeleted: boolean; isHidden: boolean; isInTable: boolean; heading: number }
 
 /** Groups whose text stands beside the page or in a place of its own. */
-const PARTS: Record<string, PartName> = {
-  header: 'headers', headerl: 'headers', headerr: 'headers', headerf: 'headers', footer: 'headers', footerl: 'headers', footerr: 'headers', footerf: 'headers',
-  footnote: 'footnotes', annotation: 'comments', shptxt: 'boxes',
-}
+const PARTS = new Map<string, PartName>([
+  ...['header', 'headerl', 'headerr', 'headerf', 'footer', 'footerl', 'footerr', 'footerf'].map((name): [string, PartName] => [name, 'headers']),
+  ['footnote', 'footnotes'], ['annotation', 'comments'], ['shptxt', 'boxes'],
+])
 /** Groups whose text is for the program: fonts and styles, how a field is made, a copy for older programs, a picture in digits. */
 const NOT_SHOWN = new Set([
   'fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'fldinst', 'sp', 'shprslt', 'nonshppict', 'nonesttables', 'xe', 'tc', 'rxe',
   'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'NeXTGraphic',
 ])
 /** An unknown group with a star may be left out. These have one, and something in them that is shown. */
-const SHOWN = new Set([...Object.keys(PARTS), 'shpinst', 'nesttableprops'])
-const CHARACTERS: Record<string, string> = {
-  tab: '\t', emdash: '—', endash: '–', lquote: '‘', rquote: '’', ldblquote: '“', rdblquote: '”', bullet: '•', emspace: ' ', enspace: ' ', qmspace: ' ',
-}
+const SHOWN = new Set([...PARTS.keys(), 'shpinst', 'nesttableprops'])
+const CHARACTERS = new Map([
+  ['tab', '\t'], ['emdash', '—'], ['endash', '–'], ['lquote', '‘'], ['rquote', '’'], ['ldblquote', '“'], ['rdblquote', '”'], ['bullet', '•'],
+  ['emspace', ' '], ['enspace', ' '], ['qmspace', ' '],
+])
 /** The code page of a font, by the number of its characters. Any other number leaves it to the one of the whole file. */
 const CODE_PAGES: Record<number, number> = {
   0: 1252, 77: 10_000, 128: 932, 129: 949, 134: 936, 136: 950, 161: 1253, 162: 1254, 163: 1258, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 222: 874, 238: 1250,
@@ -77,10 +78,11 @@ export function readRtf(file: Uint8Array): Reading {
     if (state.isStyles) styles.word(name, value)
     if (NOT_SHOWN.has(name)) state.part = null
     if (!state.part) return
-    if (PARTS[name]) state.part = PARTS[name]
+    state.part = PARTS.get(name) ?? state.part
 
     const lines = parts[state.part]
-    if (CHARACTERS[name]) add(CHARACTERS[name])
+    const character = CHARACTERS.get(name)
+    if (character) add(character)
     else if (name === 'u') {
       add(String.fromCharCode((value ?? 0) & 0xffff))
       skip = state.fallback
@@ -92,7 +94,7 @@ export function readRtf(file: Uint8Array): Reading {
     else if (name === 'cell' || name === 'nestcell') lines.endCell()
     else if (name === 'row' || name === 'nestrow') lines.end()
     else if (name === 'intbl') state.isInTable = isOn
-    else if (name === 'outlinelevel') state.heading = (value ?? 0) + 1
+    else if (name === 'outlinelevel') state.heading = Math.max(0, (value ?? 0) + 1)
     else if (name === 'deleted') state.isDeleted = isOn
     else if (name === 'v') state.isHidden = isOn
     else if ((name === 's' || name === 'cs') && styles.isHiding(value ?? 0)) state.isHidden = true

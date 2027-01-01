@@ -71,6 +71,10 @@ describe('an RTF file', () => {
     expect(() => read(written('{\\rtf1\\bin-'))).toThrow(damaged)
   })
 
+  it('leaves out a word that no program knows, also when it is called like something that JavaScript has, and a level below all others', () => {
+    expect(textOf('a\\constructor b\\valueOf c\\outlinelevel-3 d\\par e')).toEqual([['', { text: 'abcd\ne' }]])
+  })
+
   it('that is broken says so: without its last bracket, with a picture that is longer than the file, or with brackets without end', () => {
     for (const body of ['{\\rtf1 half', '{\\rtf1 a{\\pict\\bin99999999 }b}', `{\\rtf1${'{'.repeat(20_000)}${'}'.repeat(20_001)}`, 'no RTF']) expect(() => read(written(body)), body.slice(0, 30)).toThrow(damaged)
     expect(readBroken(fixture('note-textutil.rtf'), read)).toContain('damaged')

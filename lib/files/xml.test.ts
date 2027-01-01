@@ -13,9 +13,9 @@ describe('tokensOf', () => {
   })
 
   it('reads what is written in another way: entities, numbers of characters, CDATA', () => {
-    const text = [...tokensOf('<t a="&quot;">1 &lt; 2 &amp;&amp; &#20013;&#x6587; &unknown; &#x7FFFFF;</t><t><![CDATA[<b>]]></t>')]
+    const text = [...tokensOf('<t a="&quot;">1 &lt; 2 &amp;&amp; &#20013;&#x6587; &unknown; &constructor; &#x7FFFFF;</t><t><![CDATA[<b>]]></t>')]
     expect(text).toContainEqual({ kind: 'open', name: 't', attributes: { a: '"' } })
-    expect(text).toContainEqual({ kind: 'text', text: '1 < 2 && 中文 &unknown; &#x7FFFFF;', inside: 't' })
+    expect(text).toContainEqual({ kind: 'text', text: '1 < 2 && 中文 &unknown; &constructor; &#x7FFFFF;', inside: 't' })
     expect(text).toContainEqual({ kind: 'text', text: '<b>', inside: 't' })
   })
 
