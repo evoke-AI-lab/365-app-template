@@ -63,13 +63,13 @@ function momentOf(signs: string): Moment | null {
   const places = /s\]?\.(0+)/.exec(signs)?.[1].length
   const letters = signs.replace(/general|am\/pm|a\/p|e[+-]/g, ' ').replace(/(s\]?)\.0+/, '$1')
   if (/[#?%]/.test(letters) || (letters.includes('0') && !/[ymdh]/.test(letters))) return null
-  const time = /[hs]/.test(letters)
-  if (/\[[hms]+\]/.test(letters)) return { length: letters.includes('s') ? 'h:mm:ss' : 'h:mm', places }
+  const time = letters.includes('s') ? 'h:mm:ss' : letters.includes('h') ? 'h:mm' : undefined
+  if (/\[[hms]+\]/.test(letters)) return { length: time ?? 'h:mm', places }
   const runs = letters.match(/([a-z])\1*/g) ?? []
   const has = (some: RegExp) => runs.some((run) => some.test(run))
   const month = runs.some((run, n) => run[0] === 'm' && runs[n - 1]?.[0] !== 'h' && runs[n + 1]?.[0] !== 's') // beside an hour or a second it is the minute
   const shown = { year: has(/^[ye]/), month, weekday: has(/^(ddd|aaa)/), day: has(/^dd?$/), time, places }
-  return Object.values(shown).some((has) => has === true) ? shown : null
+  return Object.values(shown).some(Boolean) ? shown : null
 }
 
 /**
@@ -81,8 +81,8 @@ export const KNOWN_FORMATS = new Map<number, Shown>(Object.entries({
   '0%': [9, 10], '"$"0': [5, 6, 7, 8, 42, 44],
   'yyyy/m/d': [14, 15, 27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58],
   'd-mmm': [16], 'mmm-yy': [17],
-  'h:mm': [18, 19, 20, 21, 32, 33, 45],
-  'yyyy/m/d h:mm': [22, 34, 35, 52, 53, 55, 56],
+  'h:mm': [18, 20, 32], 'h:mm:ss': [19, 21, 33, 45],
+  'yyyy/m/d h:mm': [22, 34, 52, 55], 'yyyy/m/d h:mm:ss': [35, 53, 56],
   '[h]:mm:ss': [46], 'mm:ss.0': [47],
 }).flatMap(([code, ids]) => ids.map((id): [number, Shown] => [id, shownBy(code)])))
 
@@ -97,7 +97,7 @@ export function shownNumber(number: number, shown: Shown, day0: number): string 
 function dayText(number: number, shown: Moment, day0: number): string {
   if (day0 === DAY_0_MAC || number >= NO_SUCH_DAY) return momentText(day0 + number * DAY_MS, shown)
   if (number >= 1) return momentText(day0 + (number + 1) * DAY_MS, shown)
-  return shown.time && number >= 0 ? momentText(number * DAY_MS, { time: true, places: shown.places }) : ''
+  return shown.time && number >= 0 ? momentText(number * DAY_MS, { time: shown.time, places: shown.places }) : ''
 }
 
 export const percent = (number: number) => `${Number((number * 100).toPrecision(12))}%`

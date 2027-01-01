@@ -131,9 +131,11 @@ const idOf = (id?: Message) => `${id?.number(1)}/${id?.number(2)}`
 function shownByLetters(format: string): Moment {
   const letters = format.replace(/'[^']*'/g, '')
   const has = (some: RegExp) => some.test(letters)
+  if (!letters) return WHOLE
+  const time = has(/s/) ? 'h:mm:ss' : has(/[hHkK]/) ? 'h:mm' : undefined
   // A week or a day of the year says which day it is, so the whole date says the same.
-  if (!letters || has(/[DwWgF]/)) return { ...WHOLE, time: !letters || has(/[hHkK]/) }
-  return { year: has(/[yYuUr]/), quarter: has(/[Qq]/), month: has(/[ML]/), weekday: has(/[Eec]/), day: has(/d/), time: has(/[hHkK]/) }
+  if (has(/[DwWgF]/)) return { ...WHOLE, time }
+  return { year: has(/[yYuUr]/), quarter: has(/[Qq]/), month: has(/[ML]/), weekday: has(/[Eec]/), day: has(/d/), time }
 }
 
 /** The cells of a row by their columns. A file of before 2019 has them only in the old way, a later one has both. */

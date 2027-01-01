@@ -2,9 +2,9 @@ import type { Moment } from './moment'
 import { isUnit } from './number-format'
 import type { XmlToken } from './xml'
 
-/** What the parts of a date or a time are called in its format. */
-const PARTS = new Map<string, Exclude<keyof Moment, 'places' | 'length'>>([
-  ['year', 'year'], ['quarter', 'quarter'], ['month', 'month'], ['day-of-week', 'weekday'], ['day', 'day'], ['hours', 'time'], ['minutes', 'time'], ['seconds', 'time'],
+/** What the parts of a date are called in its format. */
+const PARTS = new Map<string, Exclude<keyof Moment, 'time' | 'places' | 'length'>>([
+  ['year', 'year'], ['quarter', 'quarter'], ['month', 'month'], ['day-of-week', 'weekday'], ['day', 'day'],
 ])
 /** A style can take its format from another one, and that from a third. Nobody makes more steps than this. */
 const MOST_STEPS = 10
@@ -44,10 +44,10 @@ export class OpenFormats {
 
   private add(format: Moment, name: string, attributes: Record<string, string>): void {
     const part = PARTS.get(name)
-    if (!part) return
-    format[part] = true
-    if (name === 'seconds') format.places = Number(attributes['number:decimal-places']) || 0
-    if (this.isLength && part === 'time') format.length = name === 'seconds' ? 'h:mm:ss' : (format.length ?? 'h:mm')
+    if (part) format[part] = true
+    else if (name === 'hours' || name === 'minutes') format.time ??= 'h:mm'
+    else if (name === 'seconds') Object.assign(format, { time: 'h:mm:ss', places: Number(attributes['number:decimal-places']) || 0 })
+    if (this.isLength) format.length = format.time
   }
 
   /** What a cell of this style shows. Undefined when its style says nothing of it. */

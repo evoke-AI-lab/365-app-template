@@ -190,5 +190,5 @@ function timeText(value: string, shows: Moment = { length: 'h:mm:ss', places: 3 
   const [, minus, days = 0, hours = 0, minutes = 0, seconds = 0] = /^(-?)P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(value) ?? []
   if (minus === undefined) return ''
   const ms = (((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds)) * (minus ? -1000 : 1000)
-  return shows.length ? lengthText(ms, shows) : momentText(ms, { time: true, places: shows.places })
+  return shows.length ? lengthText(ms, shows) : momentText(ms, { time: shows.time ?? 'h:mm:ss', places: shows.places })
 }
