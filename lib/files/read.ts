@@ -93,5 +93,5 @@ async function* readDocument(kind: DocumentKind, file: File, label: string): Asy
       }
     }
   }
-  for (const what of left) yield { label: `${label}: ${UNREAD[what]} were not read` }
+  for (const what of left) yield { label: `${label}: ${UNREAD[what]}` }
 }

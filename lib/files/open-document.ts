@@ -9,12 +9,15 @@ import { FileProblem } from './types'
 import { tokensOf, type XmlToken } from './xml'
 import { unzipped } from './zip'
 
+/** What hides a text. Only a document of text is searched for what it hides, so of a sheet and a slide the AI is told that there is some. */
+const HIDES = /text:display=["']none["']|text:is-hidden=["']true["']/
+
 /** What an OpenDocument text, presentation or spreadsheet says, in its order, and `bytes` for its pictures. Throws `FileProblem`. */
 export function readOpenDocument(file: Uint8Array): Reading {
   const parts = unzipped(file, (path) => /(^|\/)(content|styles|manifest)\.xml$/.test(path))
   const xml = (path: string) => (parts[path] ? strFromU8(parts[path]) : '')
   if (xml('META-INF/manifest.xml').includes('encryption-data')) throw new FileProblem('password')
-  const content = xml('content.xml')
+  const content = xml('content.xml'), styles = xml('styles.xml')
   if (!content) throw new FileProblem('damaged')
 
   const allowed = textAllowance()
@@ -27,10 +30,11 @@ export function readOpenDocument(file: Uint8Array): Reading {
   const kind = /<office:(text|presentation|spreadsheet)[\s>]/.exec(content)?.[1]
   if (!kind) throw new FileProblem('unsupported')
   const unread = new Set<Unread>()
+  if (kind !== 'text' && (HIDES.test(content) || HIDES.test(styles))) unread.add('hidden')
   const sections = {
-    text: () => textSections(content, xml('styles.xml'), allowed, wordsOf),
+    text: () => textSections(content, styles, allowed, wordsOf),
     presentation: () => slideSections(tokensOf(content), allowed, wordsOf),
-    spreadsheet: () => openSheetSections(tokensOf(content), tokensOf(xml('styles.xml')), allowed, unread, wordsOf),
+    spreadsheet: () => openSheetSections(tokensOf(content), tokensOf(styles), allowed, unread, wordsOf),
   }[kind as 'text' | 'presentation' | 'spreadsheet']()
   return { sections: sections.filter(({ contents }) => contents.length > 0), unread, bytes: (path) => unzipped(file, (name) => name === path)[path] }
 }

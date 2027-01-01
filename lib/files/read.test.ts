@@ -31,6 +31,23 @@ describe('readFiles', () => {
     expect(error).toBeUndefined()
   })
 
+  it('tells the AI that hidden text of an OpenDocument sheet or slide is among the rest, and of a text leaves it out', async () => {
+    const hidden = '<text:p>seen<text:span text:style-name="H"> hidden</text:span></text:p>'
+    const open = (kind: string, body: string, display: string) => zipSync({ 'content.xml': strToU8(
+      `<office:document-content><style:style style:name="H" style:family="text"><style:text-properties text:display="${display}"/></style:style><office:body><office:${kind}>${body}</office:${kind}></office:body></office:document-content>`,
+    ) }) as Uint8Array<ArrayBuffer>
+    const sheet = `<table:table table:name="S"><table:table-row><table:table-cell>${hidden}</table:table-cell></table:table-row></table:table>`
+    const slide = `<draw:page><draw:frame><draw:text-box>${hidden}</draw:text-box></draw:frame></draw:page>`
+    const { pieces } = await read([
+      chosen('a.ods', open('spreadsheet', sheet, 'none')), chosen('b.odp', open('presentation', slide, 'none')), chosen('c.odt', open('text', hidden, 'none')), chosen('d.ods', open('spreadsheet', sheet, 'true')),
+    ])
+    expect(pieces).toEqual([
+      { label: 'File 1, sheet "S"', text: '\tA\n1\tseen hidden' }, { label: 'File 1: some of its text may be hidden on the page, and stands here like the rest' },
+      { label: 'File 2, slide 1 of 1', text: 'seen hidden' }, { label: 'File 2: some of its text may be hidden on the page, and stands here like the rest' },
+      { label: 'File 3', text: 'seen' }, { label: 'File 4, sheet "S"', text: '\tA\n1\tseen hidden' },
+    ])
+  })
+
   it('finds nothing to read in a Word file whose text is all hidden, or that is empty', async () => {
     const hidden = zipSync({ 'word/document.xml': strToU8('<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>gone</w:t></w:r></w:p>') }) as Uint8Array<ArrayBuffer>
     const { pieces, problems } = await read([chosen('a.docx', hidden), chosen('b.docx', ''), chosen('c.txt', 'read me')])
