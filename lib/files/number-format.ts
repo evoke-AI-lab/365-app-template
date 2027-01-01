@@ -34,9 +34,9 @@ function partsOf(code: string): string[] {
 
 /**
  * What is in quotes is only text, what comes after `\`, `_` or `*` is one letter or its room, and what is in brackets is a colour or a
- * country, unless it counts hours: `[h]:mm`.
+ * country, unless it counts hours: `[h]:mm`. Each leaves a space, or `dddd\ d`, a weekday and a day, would be five letters of one kind.
  */
-const withoutTexts = (part: string) => part.replace(/"[^"]*"|[\\_*][^]|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase()
+const withoutTexts = (part: string) => part.replace(/"[^"]*"|[\\_*][^]|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, ' ').toLowerCase()
 
 /** What makes a text beside a number its unit: a letter or the sign of a currency, and not a bracket or a space. */
 export const isUnit = (text: string) => /[\p{L}\p{Sc}]/u.test(text)
