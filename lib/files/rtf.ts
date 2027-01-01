@@ -213,7 +213,12 @@ function decoding() {
       else if (name === 'fcharset' && CODE_PAGES[value]) fonts.set(named, CODE_PAGES[value])
       else if (name === 'cpg') fonts.set(named, value)
     },
-    text: (bytes: number[], font: number) => (isPictureFont(fontName(font)) ? inFont(fontName(font), String.fromCharCode(...bytes)) : decoder(fonts.get(font) ?? ofFile).decode(Uint8Array.from(bytes))),
+    text(bytes: number[], font: number) {
+      const name = fontName(font)
+      // One by one: a call takes some hundred thousand arguments at the most.
+      if (isPictureFont(name)) return inFont(name, Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
+      return decoder(fonts.get(font) ?? ofFile).decode(Uint8Array.from(bytes))
+    },
   }
 }
 

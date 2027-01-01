@@ -76,7 +76,7 @@ function slidesOf(objects: Objects): Message[] {
     const id = left.pop()!
     if (nodes.has(id)) continue
     nodes.add(id)
-    left.push(...(get(id)?.references(1).reverse() ?? []))
+    for (const under of get(id)?.references(1).reverse() ?? []) left.push(under)
   }
   return [...nodes].flatMap((id) => get(get(id)?.references(2)[0]) ?? [])
 }
