@@ -72,7 +72,7 @@ export function whichWork(here: Omit<Kept, 'text'> | null, there: string | null)
   return here.mark === here.sent ? 'take' : 'two'
 }
 
-/** The one button for the nearest copy: a key of `keptWords` (lib/i18n.ts), and with `Ask` the question before it. */
+/** What a button does: a key of `keptWords` (lib/i18n.ts), and with `Ask` the question before it. */
 export type KeptButton = 'keep' | 'keepBoth' | 'forget' | 'forgetHere' | 'forgetAccount'
 
 /** So long after the last change it is written: not on every key, and soon enough for somebody who closes the lid. */
@@ -107,7 +107,7 @@ function inTurn() {
 
 /**
  * `text` gives the work as it is now. It is asked for only when something is written, so it may be long. `changed` is called when the
- * state or the button is another. Without an `account` the work stays in this browser only.
+ * state or a button is another. Without an `account` the work stays in this browser only.
  */
 export function keepWork(shelf: Shelf, text: () => string, changed: (state: KeptState) => void, account: Account | null = null) {
   /** Why this page writes nothing. null while it does. */
@@ -168,16 +168,23 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     return isReached && here?.mark === there?.mark ? 'both' : 'kept'
   }
 
+  /** The yes that the page asks for. The account is offered only while it answers, and takes this app's work. */
+  const offer = (): 'keep' | 'keepBoth' => (isReached && at365 ? 'keepBoth' : 'keep')
+
+  /** The button for the nearest copy. */
   function button(): KeptButton {
     if (isOnlyThere || state() === 'left') return 'forgetAccount'
-    if (stopped === 'off') return isReached ? 'keepBoth' : 'keep'
+    if (stopped === 'off') return offer()
     // "The work in your account stays" is promised only when the account has this work and answers.
     return isReached && there?.mark && !isTwo && !stopped && !isBehind() ? 'forgetHere' : 'forget'
   }
 
-  let told = `${state()} ${button()}`
+  /** All of them, in their order. Only who has stopped has two: a stop may have been a mistake, and it is not taken back by a deletion. */
+  const buttons = (): KeptButton[] => (state() === 'left' ? [offer(), 'forgetAccount'] : [button()])
+
+  let told = `${state()} ${buttons()}`
   function tell() {
-    const now = `${state()} ${button()}`
+    const now = `${state()} ${buttons()}`
     if (now === told) return
     told = now
     changed(state())
@@ -277,6 +284,7 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
   /** Deletes the copy in this browser, whichever tab wrote it. */
   async function removeHere() {
     if (stopped === 'off') return // pressed twice, and the first time has done it
+    clearTimeout(timer)
     try {
       await shelf.clear()
     } catch {
@@ -631,9 +639,10 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     else askLater()
   })
 
-  return {
+  const its = {
     state,
     button,
+    buttons,
 
     /**
      * Call once when the page opens. When there is kept work, `put` gets its text and puts it on the page. It checks the text as
@@ -660,10 +669,11 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
 
     /**
      * The user wants it: the work is written at once, and after every change. `yesTo` is the button whose question the user said yes to.
-     * Give it, because the account may answer in between, and a yes to "keep on this device" is none to sending the work.
+     * Give it, because the account may answer in between, and a yes to "keep on this device" is none to sending the work. Nor is one to a
+     * deletion, which is refused here too: not every caller has types.
      */
-    turnOn(yesTo: 'keep' | 'keepBoth' = isReached ? 'keepBoth' : 'keep') {
-      if (stopped !== 'off') return Promise.resolve()
+    turnOn(yesTo: 'keep' | 'keepBoth' = offer()): Promise<void> {
+      if (stopped !== 'off' || (yesTo !== 'keep' && yesTo !== 'keepBoth')) return Promise.resolve()
       stopped = null
       hasSaidStop = false
       // Nothing yet, also when the account still has work: whether that is this page's own or another's, the sending finds out.
@@ -682,7 +692,6 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
     async turnOff(yesTo?: Exclude<KeptButton, 'keep' | 'keepBoth'>): Promise<void> {
       const asked = yesTo ?? button()
       if (asked === 'keep' || asked === 'keepBoth') return
-      clearTimeout(timer)
       // What is this browser's alone goes at once, also while something is on its way to the account.
       if (asked === 'forget') return inBrowser(removeHere).then(() => void inAccount(findOut))
       return inAccount(async () => {
@@ -690,6 +699,11 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
         if (asked === 'forgetAccount') return button() === asked ? removeThere() : undefined
         if (!isOnlyThere) return leaveItThere()
       })
+    },
+
+    /** Does what one of `buttons` says, and nothing else, once the user has said yes to its question: `turnOn` or `turnOff`. */
+    press(asked: KeptButton): Promise<void> {
+      return asked === 'keep' || asked === 'keepBoth' ? its.turnOn(asked) : its.turnOff(asked)
     },
 
     /** Call after every change of the work. Writes nothing while it is off. */
@@ -714,4 +728,5 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       await inAccount(() => chosen(which)).finally(() => { isChoosing = false })
     },
   }
+  return its
 }

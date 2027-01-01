@@ -48,13 +48,20 @@ export function start() {
     for(const [op,can] of [['undo',project.canUndo()],['redo',project.canRedo()]])
       head.querySelector('[data-w="'+op+'"]').disabled=!can
   }
-  /** What becomes of the work, below it. The button stays and changes its words, so that the focus stays too. Only a choice takes its place. */
+  const part = name => surface.querySelector('[data-note="'+name+'"]')
+  /**
+   * What becomes of the work, below it. The first button stays and changes its words, so that the focus stays too. Who has stopped has a
+   * second one, and a choice takes the place of both.
+   */
   function note() {
-    const state=kept.state(), part=name=>surface.querySelector('[data-note="'+name+'"]')
+    const state=kept.state(), buttons=state==='two'?[]:kept.buttons()
     part('text').textContent=keptWords[state][language]
     part('draft').hidden=!project.dirty() || isKept() || state==='saving'
-    part('keep').textContent=keptWords[kept.button()][language]
-    part('keep').hidden=state==='two'
+    for(const [i,name] of ['keep','second'].entries()) {
+      part(name).hidden=!buttons[i]
+      part(name).dataset.kept=buttons[i]??''
+      part(name).textContent=buttons[i]?keptWords[buttons[i]][language]:''
+    }
     for(const name of ['chooseHere','chooseAccount']) {
       part(name).textContent=keptWords[name][language]
       part(name).hidden=state!=='two'
@@ -91,7 +98,7 @@ export function start() {
       <div class="activities"><button class="main-act" type="button" data-action="evidence" ${raw()?'':'disabled'}>${w('evidence')}　↗</button>
       <button type="button" data-action="reset">${w('reset')}</button></div></section></div>
       <div class="note"><span data-note="text"></span><div class="activities"><button type="button" data-action="save" data-note="draft">●　${w('draft')}　·　${w('save')}</button>
-      <button type="button" data-action="keep" data-note="keep"></button>${['chooseHere','chooseAccount'].map(name=>
+      ${['keep','second','chooseHere','chooseAccount'].map(name=>
       `<button type="button" data-action="${name}" data-note="${name}"></button>`).join('')}</div></div>`
     note()
     if(focus) [...surface.querySelectorAll('button')].find(b=>b.dataset.action===focus||b.dataset.code===focus)?.focus({preventScroll:true})
@@ -112,10 +119,12 @@ export function start() {
       return true
     })
   }
-  async function choose(which) {
-    await kept.choose(which)
-    // The two buttons are gone once the choice is made, and the focus with them.
-    if(kept.state()!=='two')surface.querySelector('[data-note="keep"]').focus({preventScroll:true})
+  /** What was pressed may take its button away, and the focus with it. That goes to the first one that is there then. */
+  async function pressed(name,work) {
+    await work
+    const at=document.activeElement
+    if(part(name).hidden && (at===part(name)||at===document.body))
+      ['keep','chooseHere'].map(part).find(b=>!b.hidden)?.focus({preventScroll:true})
   }
   let ticket=0, picked=0
   chooser.addEventListener('change',async()=>{
@@ -142,12 +151,12 @@ export function start() {
     const action=b.dataset.action||b.dataset.w
     if(!action)return
     if(action==='save')return save()
-    if(action==='keep'){
-      const asked=kept.button()
-      if(confirm(keptWords[asked+'Ask'][language]))asked==='keep'||asked==='keepBoth'?kept.turnOn(asked):kept.turnOff(asked)
+    if(action==='keep'||action==='second'){
+      const asked=b.dataset.kept
+      if(confirm(keptWords[asked+'Ask'][language]))pressed(action,kept.press(asked))
       return
     }
-    if(action==='chooseHere'||action==='chooseAccount')return choose(action==='chooseHere'?'here':'account')
+    if(action==='chooseHere'||action==='chooseAccount')return pressed(action,kept.choose(action==='chooseHere'?'here':'account'))
     if(action==='play' && preview)return preview(surface,b,words())
     if(action==='open'){ticket++;picked=project.revision();chooser.click();return}
     if(action==='guide')return alert(activity.limit[language]+'\n\n'+label('fileHint'))
