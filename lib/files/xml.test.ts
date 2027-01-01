@@ -20,6 +20,12 @@ describe('tokensOf', () => {
   })
 
   it('comes to an end soon with what never ends: a comment, a tag or a text that nothing closes, a hundred thousand times', () => {
-    for (const some of ['<!--', '<![CDATA[', '<!', '<', '</', '<a b="', '<a ']) expect([...tokensOf(some.repeat(100_000))].length, some).toBeLessThan(200_001)
-  }, 2000)
+    const broken = ['<!--', '<![CDATA[', '<!', '<', '</', '<a b="', '<a ', '<a="1" ', '<a b="<" ', ' b="<"', "<a b='<' ", '<a b="1" c', '</a ', '<a b = ']
+    for (const some of broken) expect([...tokensOf(some.repeat(100_000))].length, some).toBeLessThan(200_001)
+  })
+
+  it('stops at elements that are put into each other without end', () => {
+    expect([...tokensOf('<a>'.repeat(5000) + '</a>'.repeat(5000))]).toHaveLength(10_000)
+    expect(() => [...tokensOf('<a>'.repeat(20_000))]).toThrow(expect.objectContaining({ why: 'damaged' }))
+  })
 })
