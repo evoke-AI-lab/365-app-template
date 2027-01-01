@@ -38,6 +38,8 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
 
   const list = (n: number) => table.within(word.u32(LISTS + n * 8), word.u32(LISTS + n * 8 + 4))
   const where = { characters: list(CHARACTERS), paragraphs: list(PARAGRAPHS) }
+  // A file whose styles or fonts are cut off is damaged, also when its text is whole. Without its styles nobody knows which text is
+  // hidden, and it would be given to the AI; without its fonts a symbol would be a wrong letter.
   const all = textOf(word, list(PIECES), marksOf(word, where, stream('Data'), hidingStyles(list(STYLES)), pictureFonts(list(FONTS))))
   const allowed = textAllowance()
   let from = 0

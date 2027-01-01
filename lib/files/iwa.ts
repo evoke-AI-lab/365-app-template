@@ -9,7 +9,8 @@ export type IwaObject = { type: number; message: Message }
 const MOST_TIMES = 22
 /**
  * A value takes two bytes of the file and up to three hundred of memory, so they are counted too. The largest template of Apple has
- * 19,000, and a table about ten for each row: this is enough for 200,000 rows, and half a gigabyte.
+ * 19,000. In a file of Numbers a row has 8, and each text that is not the same as another one 4. So this is enough for 160,000 rows with
+ * one column of such texts and for just under 100,000 with three, and takes half a gigabyte.
  */
 const MOST_VALUES = 2_000_000
 
