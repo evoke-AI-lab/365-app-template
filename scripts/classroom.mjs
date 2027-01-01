@@ -23,7 +23,7 @@ const share = [
   'next.config.ts','next.config.test.ts','postcss.config.mjs','proxy.ts','proxy.test.ts','tsconfig.json','vitest.config.mts',
   'pnpm-lock.yaml','scripts/start.mjs','scripts/package-azure.mjs','scripts/setup-deploy.mjs',
   'scripts/setup-deploy.d.mts','scripts/setup-deploy.test.ts',
-  ...['user','ai','storage','place','kept-work','identity','config','i18n'].flatMap(n => ['lib/' + n + '.ts','lib/' + n + '.test.ts']),
+  ...['user','ai','storage','place','kept-work','identity','config','i18n','guide'].flatMap(n => ['lib/' + n + '.ts','lib/' + n + '.test.ts']),
 ]
 
 function parse(args) {

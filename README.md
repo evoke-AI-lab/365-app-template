@@ -129,9 +129,53 @@ App 有兩種執行方式：
    | `screenshots` | 截圖網址的陣列，最多 10 個，可以是空陣列。每個都是這個 repo 內一個檔案的網址（見下文）。 |
    | `languages` | App 本身的內容用甚麼語言（可不填）：`zh`、`en`，或兩個都寫。目錄會把它顯示成標籤，訪客也可以按它篩選。入口網站介紹 App 的那一頁永遠是中英文都有，與這一欄無關。 |
 
-   另外可以加 `icon`（圖示網址，可不填），同樣是這個 repo 內一個檔案的網址。
+   另外可以加 `guide`（給老師的資料，見下文）和 `icon`（圖示網址，可不填），`icon` 同樣是這個 repo 內一個檔案的網址。
 
    **圖片要放在 repo 內。** App 是開源的，所以圖示和截圖都是這個 repo 內的檔案，例如放在 `catalogue/`，複製 App 的人才會一併得到。`365.json` 寫的是 GitHub 直接送出檔案的網址：`https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/icon.png`。不要用其他網站或儲存空間的網址；入口網站的管理頁會標示不在 repo 內的圖片。
+
+   **給老師的資料：`guide`（可不填）。** 老師用甚麼字詞找到這個 App、怎樣用它上一課、常問甚麼，以及可以帶走的檔案。入口網站把它放在 App 頁：第一份教材在頁面最前面，不用登入就可以下載。每一部分都可以不填；有填的文字要中英文都有，只有 `search` 可以只填一種語言。
+
+   ```json
+   "guide": {
+     "search": {
+       "zh-HK": ["A4", "目標設定", "新年目標", "班主任課", "習慣養成", "工作紙", "學習單"],
+       "en": ["goal setting", "habit tracker", "printable"]
+     },
+     "classroom": {
+       "zh-HK": "適合班主任課。學生先選一個目標，寫下第一步……",
+       "en": "For a class teacher's period. Each student picks a goal and writes a first step…"
+     },
+     "faq": [
+       {
+         "question": { "zh-HK": "要用甚麼紙列印？", "en": "What paper does it need?" },
+         "answer": { "zh-HK": "A4，直向。目標卡和整個月的日期格印在同一張紙上。", "en": "A4, upright. The card and the month's stamp chart are on one sheet." }
+       }
+     ],
+     "materials": [
+       {
+         "url": "https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/print/blank.pdf",
+         "name": { "zh-HK": "黑白手寫目標卡（A4）", "en": "Blank goal card in Chinese (A4)" }
+       }
+     ]
+   }
+   ```
+
+   | 部分 | 上限 | 放在哪裏 |
+   |---|---|---|
+   | `search` | 每種語言 15 個，每個 40 字 | 只用於 365 目錄的搜尋，不會顯示在頁面 |
+   | `classroom` | 1200 字 | App 頁的「課堂用法」 |
+   | `faq` | 6 條，問題 120 字，答案 600 字 | App 頁的「常見問題」 |
+   | `materials` | 6 個，名稱 80 字 | App 頁的「示範和教材」。只可以是這個 repo 內的 `.pdf`、`.docx`、`.pptx` 或 `.zip`，網址形式和圖片一樣 |
+
+   怎樣寫：
+
+   - 只寫 App 今天做得到的事。不自誇，不保證成效。
+   - 用老師真的會輸入的字詞。香港和台灣叫法不同的（工作紙、學習單），放得進句子就一併寫。寫句子，不要寫一串關鍵字。
+   - Google 看不到 `search`，所以重要的字詞也要在 `description`、`classroom` 或 `faq` 出現。
+   - 寫明需時多久、適合誰、要列印或準備甚麼。
+   - 不要寫每個 App 答案都一樣的問題。
+
+   有一處不合規則，入口網站就整個 `guide` 都不用，繼續顯示上一個正確的。`pnpm test`（`lib/guide.test.ts`）會先說出錯在哪裏。StarlingMind 的 `365-app-NNN-…` 合併到 `main` 之後，入口網站一天之內會自己讀取；其他 App，或不想等，由超級管理員在 App 的修改頁按「現在讀取」。
 
 2. **把程式碼放到 GitHub 的公開 repo，`365.json` 在預設 branch 上。** 入口網站從那裏讀 `365.json`，上架也要求是公開 repo。
 
@@ -368,9 +412,53 @@ A user can add files or a whole folder to a question, of any size and number. Th
    | `screenshots` | An array of screenshot addresses, at most 10; it may be empty. Each is the address of a file in this repository (see below). |
    | `languages` | The languages of the app's own content (optional): `zh`, `en`, or both. The directory shows them as tags, and visitors can filter by them. The portal's own page about the app is always in both languages, whatever this says. |
 
-   You can also add `icon` (the address of an icon, optional), which is a file in this repository as well.
+   You can also add `guide` (for teachers, see below) and `icon` (the address of an icon, optional), which is a file in this repository as well.
 
    **Pictures go into the repository.** The app is open source, so its icon and its screenshots are files in this repository, for example under `catalogue/`: whoever copies the app then has them too. `365.json` names them by the address from which GitHub serves the file itself: `https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/icon.png`. Do not use an address of another site or of a storage service; the portal's admin pages mark a picture that is not in the repository.
+
+   **For teachers: `guide` (optional).** The words with which a teacher finds the app, how a lesson uses it, what they ask, and files to take along. The portal shows it on the app's page: the first file is at the very top, and nobody has to sign in for it. Each part is optional; a text that is there is there in both languages, and only `search` may have one language alone.
+
+   ```json
+   "guide": {
+     "search": {
+       "zh-HK": ["A4", "目標設定", "新年目標", "班主任課", "習慣養成", "工作紙", "學習單"],
+       "en": ["goal setting", "habit tracker", "printable"]
+     },
+     "classroom": {
+       "zh-HK": "適合班主任課。學生先選一個目標，寫下第一步……",
+       "en": "For a class teacher's period. Each student picks a goal and writes a first step…"
+     },
+     "faq": [
+       {
+         "question": { "zh-HK": "要用甚麼紙列印？", "en": "What paper does it need?" },
+         "answer": { "zh-HK": "A4，直向。目標卡和整個月的日期格印在同一張紙上。", "en": "A4, upright. The card and the month's stamp chart are on one sheet." }
+       }
+     ],
+     "materials": [
+       {
+         "url": "https://raw.githubusercontent.com/<owner>/<repo>/main/catalogue/print/blank.pdf",
+         "name": { "zh-HK": "黑白手寫目標卡（A4）", "en": "Blank goal card in Chinese (A4)" }
+       }
+     ]
+   }
+   ```
+
+   | Part | Limit | Where it goes |
+   |---|---|---|
+   | `search` | 15 in each language, 40 characters each | Only the search of the 365 directory; it is never on a page |
+   | `classroom` | 1200 characters | "In class" on the app's page |
+   | `faq` | 6; question 120 characters, answer 600 | "Questions" on the app's page |
+   | `materials` | 6; name 80 characters | "Demo and materials" on the app's page. Only a `.pdf`, `.docx`, `.pptx` or `.zip` in this repository, at an address like that of a picture |
+
+   How to write it:
+
+   - Only what the app does today. No praise, and no promise about results.
+   - Words that a teacher would really type. Where Hong Kong and Taiwan use different ones (工作紙, 學習單), both, if they fit into a sentence. Sentences, not a list of words.
+   - Google does not see `search`, so a word that matters is in `description`, `classroom` or `faq` too.
+   - How long it takes, for whom it is, and what has to be printed or prepared.
+   - No question whose answer is the same for every app.
+
+   With one mistake the portal takes nothing of the `guide`, and goes on showing the last one that was right. `pnpm test` (`lib/guide.test.ts`) says before that where the mistake is. The portal reads StarlingMind's `365-app-NNN-…` by itself within a day of a merge into `main`; for any other app, or to have it at once, a super admin presses "Read now" on the app's edit page.
 
 2. **Put the code in a public GitHub repo, with `365.json` on the default branch.** The portal reads `365.json` from there, and publishing needs a public repo.
 
