@@ -695,9 +695,11 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       if (asked === 'keep' || asked === 'keepBoth') return
       // What is this browser's alone goes at once, also while something is on its way to the account.
       if (asked === 'forget') return inBrowser(removeHere).then(() => void inAccount(findOut))
+      const known = there?.mark
       return inAccount(async () => {
-        // Pressed twice, and the first time has done it: then the button is another by now.
-        if (asked === 'forgetAccount') return button() === asked ? removeThere() : undefined
+        // Pressed twice, and the first time has done it: then the button is another by now. Or the page has found another device's work
+        // since the press. The yes was not to that.
+        if (asked === 'forgetAccount') return button() === asked && there?.mark === known ? removeThere() : undefined
         if (!isOnlyThere) return leaveItThere()
       })
     },
