@@ -378,6 +378,16 @@ describe('keepWork with the user\'s 365 account', () => {
     expect([school.there?.text, at365.there?.text, tab.work.state()]).toEqual(['at school, last', 'at school, last', 'both'])
   })
 
+  it('a second press on a choice writes nothing over what another device has sent in between', async () => {
+    const { at365, tab } = await twoDevices(), { replace } = at365
+    at365.replace = (over, kept) => {
+      Object.assign(at365, { replace, there: { text: 'at home, later', mark: 'later' } })
+      return replace(over, kept)
+    }
+    await Promise.all([tab.work.choose('here'), tab.work.choose('here')])
+    expect([at365.there?.text, tab.work.state()]).toEqual(['at home, later', 'two'])
+  })
+
   it('a user who stops before the account has answered to the choice keeps nothing on this device, and the page stays as it is', async () => {
     const { at365, school, tab } = await twoDevices(), answer = holdUp(at365)
     void tab.work.choose('account')
@@ -721,6 +731,28 @@ describe('keepWork with the user\'s 365 account', () => {
     expect([browser.there?.text, at365.there?.text, work.state()]).toEqual(['a goal, and more', there, state])
   })
 
+  it('a new yes does not write over work of the account that this page has never shown', async () => {
+    const browser = shelf(), at365 = account()
+    await keeping(browser, 'from a later version', at365)
+    const unread = page(browser, at365)
+    await unread.work.open(() => { throw new Error('Not this version') })
+    await unread.work.turnOff()
+    unread.write('new work')
+    await unread.work.turnOn('keepBoth')
+    await settled()
+    expect([at365.there?.text, unread.work.state()]).toEqual(['from a later version', 'two'])
+
+    const begun = page(shelf(), at365), { there } = at365
+    begun.write('today')
+    await begun.work.open(begun.show)
+    await begun.work.turnOff('forgetAccount')
+    expect([at365.there, begun.work.state()]).toEqual([null, 'off'])
+    at365.there = there // another device puts it back
+    await begun.work.turnOn('keepBoth')
+    await settled()
+    expect([at365.there?.text, begun.work.state()]).toEqual(['from a later version', 'two'])
+  })
+
   it('a yes to removing the copy here deletes no last copy, when the account has lost its own between the question and the yes', async () => {
     const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365), asked = work.button()
     at365.there = null
@@ -743,6 +775,42 @@ describe('keepWork with the user\'s 365 account', () => {
     write('mine')
     await halfAMinute()
     expect([browser.there?.text, at365.there?.text, work.state(), work.button()]).toEqual(['mine', 'a goal', 'kept', 'forget'])
+  })
+
+  it('a user who stops between two attempts at the account has the second one not made', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365)
+    at365.losesAnswers = true
+    write('a goal')
+    await work.turnOn()
+    await settled()
+    at365.losesAnswers = false
+    write('a goal, and more')
+    await pause()
+    const answer = holdUp(at365)
+    await halfAMinute()
+    void work.turnOff()
+    await settled()
+    answer()
+    await halfAMinute()
+    expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal', 'left'])
+  })
+
+  it('a yes to "stop keeping" stops the sending too, when there is no copy here any more or it could not be deleted', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365)
+    await work.turnOff('forgetHere')
+    expect(work.state()).toBe('account')
+    await work.turnOff('forget')
+    write('more')
+    await halfAMinute()
+    expect([at365.there?.text, work.state()]).toEqual(['a goal', 'left'])
+
+    const its = shelf(), there = account(), stuck = await keeping(its, 'a goal', there)
+    its.clear = async () => { throw new Error('no answer') }
+    await stuck.work.turnOff('forget')
+    expect(stuck.work.state()).toBe('failed')
+    stuck.write('more')
+    await halfAMinute()
+    expect([its.there?.text, there.there?.text, stuck.work.state()]).toEqual(['more', 'a goal', 'kept'])
   })
 
   it('a change that this browser had not written when the user stopped is not sent any more', async () => {

@@ -32,13 +32,13 @@ export function portalShelf(place: string): Account | null {
   const list = `/api/store/v1/${getSlug()}`, work = `${list}/${ITEM}`
   /** The sign-in has ended, or somebody else has signed in since. This page asks no more: only loading it again can help. */
   let isOver = false
-  /** The portal does not want to be asked before this time. */
+  /** The portal takes no writing before this time. It still lets the user read and delete, also when the writings of a day are used up. */
   let notBefore = 0
   /** More bytes than this it does not take, as far as this page knows. */
   let most = Infinity
 
   async function call(address: string, options: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}): Promise<Response> {
-    if (isOver || Date.now() < notBefore) throw new Refused('not asked')
+    if (isOver) throw new Refused('not asked')
     const answer = await fetch(address, {
       ...options,
       headers: { ...options.headers, 'x-365-place': place },
@@ -47,7 +47,7 @@ export function portalShelf(place: string): Account | null {
     if (answer.ok) return answer
     const code: unknown = (await answer.json().catch(() => null))?.error?.code
     isOver = answer.status === 401 || code === 'other_account'
-    notBefore = Date.now() + (Number(answer.headers.get('retry-after')) || 0) * 1000
+    notBefore = Math.max(notBefore, Date.now() + (Number(answer.headers.get('retry-after')) || 0) * 1000)
     throw new Refused(typeof code === 'string' ? code : `status ${answer.status}`)
   }
 
@@ -71,6 +71,7 @@ export function portalShelf(place: string): Account | null {
     async replace(over, { text, mark }) {
       const body = new TextEncoder().encode(text)
       if (body.length > most) throw new Refused('item_too_large')
+      if (Date.now() < notBefore) throw new Refused('not asked')
       try {
         await call(work, {
           method: 'PUT',

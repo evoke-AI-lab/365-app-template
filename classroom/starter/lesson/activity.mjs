@@ -25,7 +25,7 @@ export function start() {
   // Only the work, and only once the user has asked for it. A response to the teacher is never kept.
   const kept = keepWork(browserShelf(stage.dataset.place), project.text, state=>{
     status()
-    if(['two','failed','elsewhere','unreadable'].includes(state))announce(keptWords[state][language])
+    if(['left','two','failed','elsewhere','unreadable'].includes(state))announce(keptWords[state][language])
   }, portalShelf(stage.dataset.place))
   const isKept=()=>['kept','both','account'].includes(kept.state())
   const chooser=document.createElement('input')
@@ -143,7 +143,7 @@ export function start() {
     if(action==='save')return save()
     if(action==='keep'){
       const asked=kept.button()
-      if(confirm(keptWords[asked+'Ask'][language]))kept.state()==='off'?kept.turnOn(asked):kept.turnOff(asked)
+      if(confirm(keptWords[asked+'Ask'][language]))asked==='keep'||asked==='keepBoth'?kept.turnOn(asked):kept.turnOff(asked)
       return
     }
     if(action==='chooseHere'||action==='chooseAccount')return choose(action==='chooseHere'?'here':'account')
@@ -168,10 +168,12 @@ export function start() {
   window.addEventListener('hashchange',()=>{if(!assigned)select(location.hash.slice(1))})
   draw()
   status()
-  // Work of the account that the user has chosen takes the place of what is on the page. Otherwise only an untouched page gets any.
-  kept.open((text,chosen)=>{
-    if(!project.open(text,chosen?project.revision():0,false))return false
-    draw()
+  // Newer work of the account, or what the user has chosen, takes the place of what is on the page. Otherwise only an untouched page gets
+  // any. The account may answer late, when the user is on a button already: the focus stays there.
+  kept.open((text,instead)=>{
+    if(!project.open(text,instead?project.revision():0,false))return false
+    const at=surface.querySelector(':focus')
+    draw(at?.dataset.action||at?.dataset.code)
     announce(label('restored'))
     return true
   })
