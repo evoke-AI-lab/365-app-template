@@ -1,5 +1,5 @@
 import { getSlug } from '@/lib/config'
-import type { Account, Version } from '@/lib/kept-work'
+import { ACCOUNT_PAUSE_MS, type Account, type Version } from '@/lib/kept-work'
 
 // The user's 365 account as a place for their work (lib/kept-work.ts): one item, which the portal keeps for this app and this user.
 // The portal knows the user by its own cookie, which the browser sends along, and it decides whether the app may keep anything.
@@ -36,15 +36,21 @@ function thereInstead(e: unknown): Version {
 export function portalShelf(place: string): Account | null {
   if (!process.env.NEXT_PUBLIC_BASE_PATH) return null
   const list = `/api/store/v1/${getSlug()}`, work = `${list}/${ITEM}`
-  /** The sign-in has ended, or somebody else has signed in since. This page asks no more: only loading it again can help. */
+  /** Somebody else has signed in since. This page asks no more: only loading it again can help. */
   let isOver = false
+  /**
+   * The sign-in had ended, and the portal is not asked again before this time. It may be renewed in another tab. The portal compares
+   * the place with every call, so the next one reaches the same user's work or nothing.
+   */
+  let signedOutUntil = 0
   /** The portal takes no writing before this time. It still lets the user read and delete, also when the writings of a day are used up. */
   let notBefore = 0
   /** More bytes than this it does not take, as far as this page knows. */
   let most = Infinity
 
   async function call(address: string, options: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}): Promise<Response> {
-    if (isOver) throw new Refused('not asked')
+    const askedAt = Date.now()
+    if (isOver || askedAt < signedOutUntil) throw new Refused('not asked')
     const answer = await fetch(address, {
       ...options,
       headers: { ...options.headers, 'x-365-place': place },
@@ -52,7 +58,8 @@ export function portalShelf(place: string): Account | null {
     })
     if (answer.ok) return answer
     const { code, version }: { code?: unknown; version?: string | null } = (await answer.json().catch(() => null))?.error ?? {}
-    isOver = answer.status === 401 || code === 'other_account'
+    isOver = code === 'other_account'
+    if (answer.status === 401) signedOutUntil = askedAt + ACCOUNT_PAUSE_MS
     notBefore = Math.max(notBefore, Date.now() + (Number(answer.headers.get('retry-after')) || 0) * 1000)
     throw new Refused(typeof code === 'string' ? code : `status ${answer.status}`, version)
   }

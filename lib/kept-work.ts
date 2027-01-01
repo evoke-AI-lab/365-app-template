@@ -81,7 +81,7 @@ const PAUSE_MS = 1000
  * So long after a change the account gets it, with all that came since. A writing there costs money, and this browser has the work.
  * And so long after no answer it is asked again, at the soonest.
  */
-const ACCOUNT_PAUSE_MS = 30_000
+export const ACCOUNT_PAUSE_MS = 30_000
 /** With nothing in this browser, `open` is over after this, whether the account has answered or not. An answer that comes later counts. */
 const ACCOUNT_WAIT_MS = 3000
 
