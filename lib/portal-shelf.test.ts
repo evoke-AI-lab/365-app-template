@@ -136,6 +136,25 @@ describe('portalShelf', () => {
     expect([0, 1, 2].map((call) => sentWith(call).get('x-365-over'))).toEqual(['a', 'a', 'a'])
   })
 
+  it('no call ever leaves with an empty "x-365-over", or with one that is no version', async () => {
+    const shelf = opened()
+    for (const over of ['', 'none', 'a goal', 'a'.repeat(65)]) {
+      await expect(shelf.clear(over), over).rejects.toThrow()
+      await expect(shelf.replace(over, { text: 'a goal', mark: 'b' }), over).rejects.toThrow()
+    }
+    expect(asked(), 'without a condition the portal would delete whatever is there').toEqual([])
+  })
+
+  it('deletes once more when the portal says that the very version to delete is there, and not again and again', async () => {
+    const same = () => refused(409, 'changed', { version: 'a' })
+    answers(same(), new Response(null, { status: 204 }), same(), same(), same(), refused(409, 'changed', { version: 'c' }))
+    const shelf = opened()
+    expect(await shelf.clear('a'), 'a writing of it had just arrived').toBe(true)
+    expect(await shelf.clear('a'), 'the same answer twice').toEqual({ mark: 'a' })
+    expect(await shelf.clear('a'), 'another device was quicker').toEqual({ mark: 'c' })
+    expect(fetchMock.mock.calls.map((_, call) => sentWith(call).get('x-365-over'))).toEqual(Array(6).fill('a'))
+  })
+
   it('asks again after a 401, because the sign-in may be renewed in another tab, and no sooner than half a minute after it', async () => {
     answers(refused(401, 'unauthenticated'), listed([item('work')]), refused(401, 'unauthenticated'), stored())
     const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
