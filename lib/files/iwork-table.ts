@@ -87,6 +87,7 @@ export class IworkTables {
       if (kind === RICH_TEXT) return this.textOf(named(richTexts.get(richText), 9)?.references(1)[0] ?? -1)
       const shown = formats.get(format)?.message(6)
       if (shown?.number(1) === MENU) return choiceOf(named(menus.get(shown.number(39) ?? -1), 4)?.messages(2)[number])
+      if (kind === DATE) return date(number, shown?.text(14) ?? '')
       return value(kind, number, shown?.number(1) === PERCENTAGE)
     }
   }
@@ -117,10 +118,12 @@ function newCell(cells: Bytes, at: number): Cell {
   const next = valuesOf(cells, cells.u32(at + 8), at + 12)
   const decimal = next(0x1, 16), double = next(0x2, 8), seconds = next(0x4, 8), text = next(0x8, 4), richText = next(0x10, 4)
   for (let mark = 0x20; mark <= 0x1000; mark *= 2) next(mark, 4) // its looks, its formula and its remark
-  const format = next(0x2000, 4)
+  const kind = cells.u8(at + 1)
+  const ofNumber = next(0x2000, 4), ofMoney = next(0x4000, 4), ofDate = next(0x8000, 4)
+  const format = kind === DATE ? ofDate : kind === MONEY ? ofMoney : ofNumber
   const place = double ?? seconds
   return {
-    kind: cells.u8(at + 1),
+    kind,
     number: decimal !== undefined ? decimalAt(cells, decimal) : place !== undefined ? cells.f64(place) : NaN,
     text: text && cells.u32(text), richText: richText && cells.u32(richText), format: format && cells.u32(format),
   }
@@ -152,10 +155,25 @@ function value(kind: number, number: number, isPercentage: boolean): string {
   if (kind === ERROR) return '#ERROR!'
   if (!Number.isFinite(number)) return ''
   if (kind === TRUTH) return number > 0 ? 'TRUE' : 'FALSE'
-  if (kind === DATE) return shownNumber(number / DAY_S, 'date', DAY_0)
   if (kind === DURATION) return duration(number)
   if (kind !== NUMBER && kind !== MONEY) return ''
   return isPercentage ? percent(number) : shownNumber(number, null, DAY_0)
+}
+
+/**
+ * A date by its format, such as `MMMM d, y`. Where that shows no day and no year, the file has some that nobody chose: a group of a
+ * pivot table is "January" of every year, and a time has the day on which it was typed.
+ */
+function date(seconds: number, format: string): string {
+  const day = new Date(DAY_0 + Math.round(seconds) * 1000)
+  if (Number.isNaN(day.getTime())) return ''
+  const letters = format.replace(/'[^']*'/g, '')
+  const has = (some: RegExp) => some.test(letters)
+  const name = (what: 'weekday' | 'month') => day.toLocaleString('en', { [what]: 'long', timeZone: 'UTC' })
+  const parts: (string | false)[] = has(/[yYuUrdDgwW]/) ? [] : [
+    has(/[Eec]/) && name('weekday'), has(/[ML]/) && name('month'), has(/[Qq]/) && `Q${Math.floor(day.getUTCMonth() / 3) + 1}`, has(/[hHkK]/) && day.toISOString().slice(11, 19),
+  ]
+  return parts.filter(Boolean).join(' ') || shownNumber(seconds / DAY_S, 'date', DAY_0)
 }
 
 /** `01:30:00`, and the parts of a second when there are any. */

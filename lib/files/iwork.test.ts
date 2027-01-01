@@ -113,6 +113,13 @@ describe('a Numbers spreadsheet', () => {
       ] }])
   })
 
+  it('has of a date only what its format shows when that is no day and no year, because nobody chose those', () => {
+    const formats = ['M/d/yy', 'LLLL', 'h:mm a', "EEEE 'day'", 'QQQ'].map((format) => ({ 1: 261, 14: format }))
+    const cells = formats.map((_, n) => newCell(DATE, 0xa004, f64(86_400 * 9495 + 34_200), little(9, 4), little(n + 1, 4)))
+    expect(spreadsheet(['S', table(10, 'T', 5, [cells], { formats })])[0].contents)
+      .toEqual([{ text: 'Table "T":\n\tA\tB\tC\tD\tE\n1\t2026-12-31 09:30:00\tDecember\t09:30:00\tThursday\tQ4' }])
+  })
+
   it('reads the cells of before 2019, where a menu has the number of its choice', () => {
     const rows = [[
       oldCell(TEXT, 0x14, 0, little(1, 4), little(1, 4)), oldCell(NUMBER, 0x24, 0x48010, little(1, 4), f64(1), little(2, 4)), oldCell(NUMBER, 0x20, 0x48010, f64(2), little(2, 4)),
