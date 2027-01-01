@@ -124,10 +124,34 @@ describe('portalShelf', () => {
     await opened().clear()
     expect(asked()).toEqual([`DELETE ${WORK}`])
     expect(sentWith().get('x-365-place')).toBe(PLACE)
+    expect(sentWith().has('x-365-over'), 'the portal refuses a deletion that names no version in it').toBe(false)
   })
 
-  it.each([[401, 'unauthenticated'], [409, 'other_account']])('asks no more after %i %s, until the page is loaded anew', async (status, code) => {
-    answers(refused(status, code))
+  it('names the version that it deletes, and says what is there instead', async () => {
+    answers(new Response(null, { status: 204 }), refused(409, 'changed', { version: 'c' }), refused(409, 'changed'))
+    const shelf = opened()
+    expect(await shelf.clear('a')).toBe(true)
+    expect(await shelf.clear('a')).toEqual({ mark: 'c' })
+    await expect(shelf.clear('a'), 'without saying what').rejects.toThrow()
+    expect([0, 1, 2].map((call) => sentWith(call).get('x-365-over'))).toEqual(['a', 'a', 'a'])
+  })
+
+  it('asks again after a 401, because the sign-in may be renewed in another tab, and no sooner than half a minute after it', async () => {
+    answers(refused(401, 'unauthenticated'), listed([item('work')]), refused(401, 'unauthenticated'), stored())
+    const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
+    await expect(write()).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(29_999)
+    for (const call of [write, shelf.look, shelf.read, shelf.clear]) await expect(call()).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await shelf.look()).toEqual({ mark: 'a' })
+    await expect(write()).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await write()).toBe(true)
+  })
+
+  it('asks no more once somebody else has signed in, until the page is loaded anew', async () => {
+    answers(refused(409, 'other_account'))
     const shelf = opened()
     await expect(shelf.replace('a', { text: 'a goal', mark: 'b' })).rejects.toThrow()
     await vi.advanceTimersByTimeAsync(86_400_000)
@@ -183,12 +207,17 @@ describe('portalShelf', () => {
 describe('the calls that a page makes', () => {
   /** What the portal keeps of this user, and answers from that. */
   function portal(there: { text: string; version: string } | null) {
-    const it = { there }
+    const it = { there, isSignedOut: false }
     fetchMock.mockImplementation(async (address, { method, headers, body }) => {
       const its = new Headers(headers), version = it.there?.version ?? null
+      if (it.isSignedOut) return refused(401, 'unauthenticated')
       if (address === LIST) return listed(version === null ? [] : [{ ...item('work'), version }])
-      if (method !== 'PUT') return it.there ? bytes(it.there.text, it.there.version) : refused(404, 'not_found')
+      if (method === undefined) return it.there ? bytes(it.there.text, it.there.version) : refused(404, 'not_found')
       if (its.get('x-365-over') !== (version ?? 'none')) return refused(409, 'changed', { version })
+      if (method === 'DELETE') {
+        it.there = null
+        return new Response(null, { status: 204 })
+      }
       it.there = { text: await new Response(body).text(), version: its.get('x-365-version') ?? '' }
       return stored()
     })
@@ -239,5 +268,44 @@ describe('the calls that a page makes', () => {
     fetchMock.mockClear()
     await work.turnOff('forgetHere')
     expect([work.state(), asked()]).toEqual(['account', [`GET ${WORK}`]])
+  })
+
+  it('looks before it deletes, and deletes what it has seen', async () => {
+    portal({ text: 'a goal', version: 'a' })
+    const { work } = await page(null)
+    fetchMock.mockClear()
+    await work.press('forgetAccount')
+    expect([work.state(), asked(), sentWith(1).get('x-365-over')]).toEqual(['off', [`GET ${LIST}`, `DELETE ${WORK}`], 'a'])
+  })
+
+  it('work that is nowhere else is sent when the sign-in has been renewed in another tab and the user comes back', async () => {
+    const screen = Object.assign(new EventTarget(), { hidden: false })
+    vi.stubGlobal('document', screen)
+    async function show(hidden: boolean) {
+      screen.hidden = hidden
+      screen.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    const at365 = portal({ text: 'at school', version: 'a' }), { work, write } = await page(null)
+    at365.isSignedOut = true
+    write('at home')
+    await show(true)
+    expect(work.state()).toBe('failed')
+    at365.isSignedOut = false
+    await vi.advanceTimersByTimeAsync(40_000)
+    await show(false)
+    expect([at365.there?.text, work.state()]).toEqual(['at home', 'account'])
+  })
+
+  it('a change after the sign-in has ended is sent too, half a minute later', async () => {
+    const at365 = portal({ text: 'at school', version: 'a' }), { work, write } = await page(null)
+    at365.isSignedOut = true
+    write('at home')
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(work.state()).toBe('failed')
+    at365.isSignedOut = false
+    write('at home, and more')
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect([at365.there?.text, work.state()]).toEqual(['at home, and more', 'account'])
   })
 })

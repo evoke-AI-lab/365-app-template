@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { keepWork, whichWork, type Account, type Kept, type KeptState, type Shelf, type Which } from '@/lib/kept-work'
+import { isSafe, keepWork, whichWork, type Account, type Kept, type KeptButton, type KeptState, type Shelf, type Which } from '@/lib/kept-work'
 
 /**
  * A user's place in one browser. Two pages with the same one are two tabs. `broken`: there is no storage at all. `room`: so many
@@ -30,10 +30,13 @@ function shelf() {
 
 /**
  * A user's 365 account, which every device of theirs reaches. `refuses`: it is full, or the sign-in has ended. `isOff`: the app does
- * not have the tick. `losesAnswers`: it stores, and the page never hears of it. `busy`: no answer before this.
+ * not have the tick, and the user can still delete. `hidesWork`: it says that there is work, and does not give it. `losesAnswers`: it
+ * stores, and the page never hears of it. `busy`: no answer before this.
  */
 function account() {
-  const it = { there: null as Kept | null, writes: 0, refuses: false, isOff: false, losesAnswers: false, busy: Promise.resolve() }
+  const it = {
+    there: null as Kept | null, writes: 0, refuses: false, isOff: false, hidesWork: false, losesAnswers: false, busy: Promise.resolve(),
+  }
   async function use() {
     await it.busy
     if (it.refuses) throw new Error('allowance_full')
@@ -42,7 +45,7 @@ function account() {
     async look() { await use(); return it.isOff ? 'off' : { mark: it.there?.mark ?? null } },
     async read() {
       await use()
-      if (it.isOff) throw new Error('app_keeps_nothing')
+      if (it.isOff || it.hidesWork) throw new Error(it.isOff ? 'app_keeps_nothing' : 'store_unavailable')
       return it.there
     },
     async replace(over, { text, mark }) {
@@ -56,7 +59,12 @@ function account() {
       if (it.losesAnswers) throw new Error('no answer')
       return true
     },
-    async clear() { await use(); it.there = null },
+    async clear(over) {
+      await use()
+      if (over !== undefined && it.there && it.there.mark !== over) return { mark: it.there.mark }
+      it.there = null
+      return true
+    },
   }
   return Object.assign(it, its)
 }
@@ -110,12 +118,12 @@ async function onItsWay(text: string) {
   await settled()
   return { ...tab, browser, at365, answer }
 }
-/** Gives what hides the pages that are opened after it, as when the user goes to another app of their phone. */
+/** Gives what hides the pages that are opened after it, as when the user goes to another app of their phone. `false`: they come back. */
 function hideable() {
   const screen = Object.assign(new EventTarget(), { hidden: false })
   vi.stubGlobal('document', screen)
-  return async () => {
-    screen.hidden = true
+  return async (hidden = true) => {
+    screen.hidden = hidden
     screen.dispatchEvent(new Event('visibilitychange'))
     await settled()
   }
@@ -336,12 +344,14 @@ describe('keepWork with the user\'s 365 account', () => {
     return { at365, school }
   }
 
-  it('says only that this browser has the work while the newer work of another device is still being read', async () => {
+  it.each(['this browser', 'the account'])('says only that this browser has the work while the newer work of another device is still being read (%s answers first)', async (first) => {
     const { at365, school } = await wentOnAtHome(), { read } = at365
     let answer = () => {}
     at365.read = () => new Promise((done) => { answer = () => done(read()) })
-    const tab = await opened(school, at365)
-    expect([tab.text(), tab.work.state()]).toEqual(['start', 'kept'])
+    const found = first === 'the account' ? holdUp(school) : () => {}, tab = await opened(school, at365)
+    found()
+    await settled()
+    expect([tab.text(), tab.work.state(), tab.states.at(-1)]).toEqual(['start', 'kept', 'kept'])
     answer()
     await settled()
     expect([tab.text(), tab.work.state()]).toEqual(['start, and an hour at home', 'both'])
@@ -445,6 +455,17 @@ describe('keepWork with the user\'s 365 account', () => {
     written()
     await halfAMinute()
     expect([school.there?.text, at365.there?.text, tab.work.state()]).toEqual(['at home, and more', 'at home, and more', 'both'])
+  })
+
+  it('nor does the chosen work take the place of what the user has written on it since, in this browser', async () => {
+    const { school, tab } = await twoDevices(), written = holdUp(school)
+    for (const text of ['at school, later', 'at school, last']) { tab.write(text); await pause() } // one is being written, and one waits
+    void tab.work.choose('account')
+    await settled()
+    tab.write('at home, and more')
+    written()
+    await settled()
+    expect([tab.text(), school.there?.text]).toEqual(['at home, and more', 'at home, and more'])
   })
 
   it('the other device went on, and nothing was changed here: the next visit shows that, and keeps it here too', async () => {
@@ -690,10 +711,11 @@ describe('keepWork with the user\'s 365 account', () => {
     first.write('from the first')
     await hide()
     expect([browser.there?.text, at365.there?.text]).toEqual(['from the first', 'from the first'])
-    const second = await opened(shelf(), at365)
+    const device = shelf(), second = await opened(device, at365)
     second.write('from the second')
     await hide()
     expect(at365.there?.text).toBe('from the second')
+    expect([device.there, device.writes], 'its user never asked for a copy there').toEqual([null, 0])
   })
 
   it('removing from this device leaves the account\'s, and deleting there is a second step', async () => {
@@ -1002,12 +1024,27 @@ describe('keepWork with the user\'s 365 account', () => {
     expect([at365.there?.text, work.state(), browser.there]).toEqual(['today', 'account', null])
   })
 
+  it('sends nothing before the choice, also when there is no copy here and the user writes on', async () => {
+    const hide = hideable(), browser = shelf(), at365 = account()
+    await keeping(shelf(), 'yesterday', at365)
+    const { work, write, show } = page(browser, at365)
+    write('today')
+    await work.open(show)
+    write('today, and more')
+    await halfAMinute()
+    write('today, and much more')
+    await hide()
+    await halfAMinute()
+    expect([at365.there?.text, browser.there, work.state()]).toEqual(['yesterday', null, 'two'])
+  })
+
   it('leaves alone what the app cannot read in the account, until the user deletes it', async () => {
-    const at365 = account()
+    const hide = hideable(), at365 = account()
     await keeping(shelf(), 'from a later version', at365)
     const { work, write } = page(shelf(), at365)
     await work.open(notThisVersion)
     write('new work')
+    await hide()
     await halfAMinute()
     expect([at365.there?.text, work.state(), work.button()]).toEqual(['from a later version', 'unreadable', 'forgetAccount'])
     await work.turnOff()
@@ -1024,6 +1061,320 @@ describe('keepWork with the user\'s 365 account', () => {
     expect(work.state()).toBe('two')
     await work.choose('account')
     expect([text(), browser.there?.text, at365.there.text, work.state()]).toEqual(['old form', 'old form', 'new form', 'two'])
+  })
+
+  describe('the account says that it has work, and does not give it', () => {
+    /** With nothing in this browser, and with the older version of it. */
+    const forms: [string, () => Promise<{ at365: ReturnType<typeof account>; browser: ReturnType<typeof shelf> }>, { shown: string; button: KeptButton; after: KeptState }][] = [
+      ['nothing', async () => {
+        const at365 = account()
+        await keeping(shelf(), 'a week of work', at365)
+        return { at365, browser: shelf() }
+      }, { shown: '', button: 'keep', after: 'account' }],
+      ['an older version', async () => {
+        const { at365, school } = await wentOnAtHome()
+        return { at365, browser: school }
+      }, { shown: 'start', button: 'forget', after: 'both' }],
+    ]
+    async function unseen(begin: (typeof forms)[0][1]) {
+      const { at365, browser } = await begin(), hide = hideable(), newer = at365.there?.text
+      at365.hidesWork = true
+      const tab = await opened(browser, at365), read = vi.spyOn(at365, 'read'), look = vi.spyOn(at365, 'look')
+      return { at365, browser, hide, newer, tab, read, look }
+    }
+
+    it.each(forms)('says so when this browser has %s, offers this browser only, and shows the work once it comes', async (_, begin, { shown, button, after }) => {
+      const { at365, newer, tab, read, look } = await unseen(begin)
+      expect([tab.text(), tab.work.state(), tab.states.at(-1), tab.work.button()]).toEqual([shown, 'unseen', 'unseen', button])
+      expect(isSafe('unseen')).toBe(false)
+      await halfAMinute()
+      expect([tab.text(), tab.work.state(), read.mock.calls.length], 'asked once more').toEqual([shown, 'unseen', 1])
+      at365.hidesWork = false
+      await halfAMinute()
+      expect([tab.text(), tab.work.state(), look.mock.calls.length]).toEqual([newer, after, 2])
+      await halfAMinute()
+      expect(look.mock.calls.length, 'and no more once it is there').toBe(2)
+    })
+
+    it.each(forms)('asks at once when the page is shown again, and never twice within half a minute (this browser has %s)', async (_, begin, { shown, after }) => {
+      const { at365, hide, newer, tab, look } = await unseen(begin)
+      await vi.advanceTimersByTimeAsync(20_000)
+      await hide()
+      await hide(false)
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect([tab.text(), look.mock.calls.length]).toEqual([shown, 0])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(look.mock.calls.length).toBe(1)
+      await hide()
+      at365.hidesWork = false
+      vi.setSystemTime(Date.now() + 600_000) // a phone stops the clocks of a page that it does not show
+      await hide(false)
+      expect([tab.text(), tab.work.state(), look.mock.calls.length]).toEqual([newer, after, 2])
+    })
+
+    it.each(forms)('lets the user choose when they have begun meanwhile, and not before the work can be read (this browser has %s)', async (_, begin, { after }) => {
+      const { at365, newer, tab } = await unseen(begin)
+      tab.write('begun')
+      await halfAMinute()
+      expect([tab.text(), at365.there?.text, tab.work.state()]).toEqual(['begun', newer, 'unseen'])
+      at365.hidesWork = false
+      await halfAMinute()
+      expect([tab.text(), at365.there?.text, tab.work.state()]).toEqual(['begun', newer, 'two'])
+      await tab.work.choose('account')
+      expect([tab.text(), at365.there?.text, tab.work.state()]).toEqual([newer, newer, after])
+    })
+
+    it.each(forms)('sends nothing meanwhile, whatever the user says yes to (this browser has %s)', async (_, begin) => {
+      const { at365, browser, hide, newer, tab } = await unseen(begin), { writes } = at365
+      tab.write('begun')
+      await tab.work.turnOn('keepBoth') // the question may have been asked before the account answered
+      tab.write('begun, and more')
+      await hide()
+      await halfAMinute()
+      expect([browser.there?.text, at365.there?.text, at365.writes]).toEqual(['begun, and more', newer, writes])
+      expect([tab.work.state(), tab.work.button()]).toEqual(['unseen', 'forget'])
+      at365.hidesWork = false
+      await halfAMinute()
+      expect([browser.there?.text, at365.there?.text, tab.work.state()]).toEqual(['begun, and more', newer, 'two'])
+    })
+
+    it('a user who stops is told that the account has work, and is not asked again about it', async () => {
+      const { at365, browser, tab, read } = await unseen(forms[1][1])
+      await tab.work.turnOff()
+      at365.hidesWork = false
+      await halfAMinute()
+      expect([tab.text(), browser.there, tab.work.state(), read.mock.calls.length]).toEqual(['start', null, 'left', 0])
+    })
+
+    it('does not go on saying so once the app may keep no work there', async () => {
+      const { at365, tab, look } = await unseen(forms[0][1])
+      at365.isOff = true
+      await halfAMinute()
+      await halfAMinute()
+      expect([tab.work.state(), tab.work.button(), look.mock.calls.length]).toEqual(['off', 'keep', 1])
+    })
+  })
+
+  describe('a stop whose sending was never answered', () => {
+    it('before the stop: the page looks once, and says that the account has the work', async () => {
+      const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365)
+      at365.losesAnswers = true
+      write('a goal')
+      await work.turnOn()
+      await settled()
+      const look = vi.spyOn(at365, 'look')
+      await work.turnOff()
+      await settled()
+      expect([browser.there, at365.there?.text, work.state(), work.button()]).toEqual([null, 'a goal', 'left', 'forgetAccount'])
+      await halfAMinute()
+      expect(look.mock.calls.length).toBe(1)
+    })
+
+    it.each<[string, Partial<ReturnType<typeof account>>, KeptState]>([
+      ['the account has it', { losesAnswers: true }, 'left'],
+      ['the account does not have it', { refuses: true }, 'off'],
+    ])('while it is on its way: %s', async (_, trouble, state) => {
+      const { browser, at365, work, answer } = await onItsWay('a goal'), { look } = at365
+      at365.look = () => { at365.refuses = false; return look() } // it answers again by then
+      Object.assign(at365, trouble)
+      void work.turnOff()
+      await settled()
+      expect(work.state()).toBe('off')
+      answer()
+      await settled()
+      expect([browser.there, work.state()]).toEqual([null, state])
+    })
+  })
+
+  describe('"Delete from my 365 account" on a page that is behind', () => {
+    /** At school the page shows the work that the account had, without a copy. At home the user has gone on since. */
+    async function behind() {
+      const at365 = account()
+      await keeping(shelf(), 'start', at365)
+      const school = await opened(shelf(), at365), home = await opened(shelf(), at365)
+      home.write('start, and an hour at home')
+      await halfAMinute()
+      return { at365, school }
+    }
+
+    it('deletes nothing that the page has never shown, and shows it', async () => {
+      const { at365, school } = await behind()
+      expect([school.text(), school.work.state()]).toEqual(['start', 'account'])
+      await school.work.turnOff('forgetAccount')
+      expect([at365.there?.text, school.text(), school.work.state()]).toEqual(['start, and an hour at home', 'start, and an hour at home', 'account'])
+      await school.work.turnOff('forgetAccount')
+      expect([at365.there, school.work.state()], 'now the user has seen what goes').toEqual([null, 'off'])
+    })
+
+    it('lets the user choose when they have changed something here', async () => {
+      const { at365, school } = await behind()
+      school.write('start, and a minute at school')
+      await school.work.turnOff('forgetAccount')
+      await halfAMinute()
+      expect([at365.there?.text, school.text(), school.work.state()]).toEqual(['start, and an hour at home', 'start, and a minute at school', 'two'])
+    })
+
+    it.each([['here', 'mine'], ['account', 'at home']] as const)('lets the user choose after a stop too, because the page may have the last copy of its own work (%s)', async (choice, chosen) => {
+      const browser = shelf(), at365 = account()
+      await keeping(browser, 'mine')
+      await keeping(shelf(), 'at home', at365)
+      const answer = holdUp(at365), { work, text } = await opened(browser, at365)
+      await work.turnOff()
+      answer()
+      await settled()
+      expect([browser.there, work.state()]).toEqual([null, 'left'])
+      await work.turnOff('forgetAccount')
+      await halfAMinute()
+      expect([at365.there?.text, text(), work.state()]).toEqual(['at home', 'mine', 'two'])
+      await work.choose(choice)
+      expect([at365.there?.text, text(), browser.there, work.state()]).toEqual([chosen, chosen, null, 'account'])
+    })
+
+    it('names what it deletes, so that what comes between the look and the deletion stays', async () => {
+      const at365 = account()
+      await keeping(shelf(), 'start', at365)
+      const { work, text } = await opened(shelf(), at365), { clear } = at365, seen = at365.there?.mark
+      const named = vi.fn<Account['clear']>((over) => {
+        at365.there = { text: 'at home', mark: 'home' }
+        return clear(over)
+      })
+      at365.clear = named
+      await work.turnOff('forgetAccount')
+      expect(named.mock.calls).toEqual([[seen]])
+      expect([at365.there?.text, text(), work.state()]).toEqual(['at home', 'at home', 'account'])
+    })
+
+    it('says that there is work when that cannot be read, and shows it once it comes', async () => {
+      const { at365, school } = await behind()
+      at365.hidesWork = true
+      await school.work.turnOff('forgetAccount')
+      expect([at365.there?.text, school.text(), school.work.state(), school.work.button()]).toEqual(['start, and an hour at home', 'start', 'unseen', 'keep'])
+      at365.hidesWork = false
+      await halfAMinute()
+      expect([school.text(), school.work.state()]).toEqual(['start, and an hour at home', 'account'])
+    })
+
+    it('deletes nothing when the account does not say what is there', async () => {
+      const { at365, school } = await behind(), clear = vi.spyOn(at365, 'clear')
+      at365.look = async () => { throw new Error('no answer') }
+      await school.work.turnOff('forgetAccount')
+      expect([clear.mock.calls.length, school.text(), school.work.state(), school.work.button()]).toEqual([0, 'start', 'account', 'forgetAccount'])
+    })
+
+    it('deletes this page\'s own work, also when it never heard that this had arrived', async () => {
+      const at365 = account()
+      await keeping(shelf(), 'start', at365)
+      const { work, write } = await opened(shelf(), at365)
+      at365.losesAnswers = true
+      write('start, and more')
+      await halfAMinute()
+      expect([at365.there?.text, work.state()]).toEqual(['start, and more', 'failed'])
+      await work.turnOff('forgetAccount')
+      expect([at365.there, work.state()]).toEqual([null, 'off'])
+    })
+
+    it('still deletes when the app may keep no more there, and then offers this browser only', async () => {
+      const at365 = account(), browser = shelf(), { work } = await keeping(browser, 'a goal', at365)
+      await work.turnOff('forget')
+      at365.isOff = true
+      await work.turnOff('forgetAccount')
+      expect([at365.there, work.state(), work.button()]).toEqual([null, 'off', 'keep'])
+    })
+
+    it('pressed twice, it does nothing about what another device sends after the first', async () => {
+      const at365 = account(), { clear } = at365
+      await keeping(shelf(), 'start', at365)
+      const { work, text } = await opened(shelf(), at365)
+      at365.clear = async (over) => {
+        const answer = await clear(over)
+        at365.there = { text: 'at home', mark: 'home' }
+        return answer
+      }
+      await Promise.all([work.turnOff('forgetAccount'), work.turnOff('forgetAccount')])
+      expect([at365.there?.text, text(), work.state()]).toEqual(['at home', 'start', 'off'])
+    })
+  })
+
+  describe('the buttons of a user who has stopped', () => {
+    async function stopped() {
+      const browser = shelf(), at365 = account(), tab = await keeping(browser, 'a goal', at365)
+      await tab.work.press('forget')
+      expect([browser.there, tab.work.state()]).toEqual([null, 'left'])
+      return { browser, at365, ...tab }
+    }
+
+    it('are a new yes, and the deletion in the account', async () => {
+      const { browser, at365, work, write } = await stopped()
+      expect(work.buttons()).toEqual(['keepBoth', 'forgetAccount'])
+      write('a goal, and more')
+      await work.press('keepBoth')
+      await settled()
+      expect([browser.there?.text, at365.there?.text, work.state(), work.buttons()]).toEqual(['a goal, and more', 'a goal, and more', 'both', ['forgetHere']])
+      await work.press('forgetHere')
+      expect([browser.there, work.state(), work.buttons()]).toEqual([null, 'account', ['forgetAccount']])
+      await work.press('forgetAccount')
+      expect([at365.there, work.state(), work.buttons()]).toEqual([null, 'off', ['keepBoth']])
+    })
+
+    it('offer this browser only while the account does not answer', async () => {
+      const { at365, work, states } = await stopped(), told = states.length
+      at365.refuses = true
+      await work.press('forgetAccount')
+      expect([at365.there?.text, work.state(), work.buttons()]).toEqual(['a goal', 'left', ['keep', 'forgetAccount']])
+      expect(states.slice(told), 'the page shows the other button').toEqual(['left'])
+    })
+
+    it('a yes to the deletion is none to keeping, whichever function gets it', async () => {
+      const { browser, at365, work } = await stopped()
+      await work.turnOn('forgetAccount' as never)
+      await halfAMinute()
+      expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal', 'left'])
+    })
+
+    it('a yes to the deletion that comes after a new yes does nothing, and the last change is still written', async () => {
+      const { browser, at365, work, write } = await stopped()
+      await work.press('keep')
+      write('a goal, and more')
+      await work.press('forgetAccount')
+      await pause()
+      expect([browser.there?.text, at365.there?.text, work.state()]).toEqual(['a goal, and more', 'a goal', 'kept'])
+    })
+  })
+
+  describe('the account does not answer, and the page is shown again', () => {
+    it('work that is nowhere else is sent then, and no sooner than half a minute after the last try', async () => {
+      const hide = hideable(), at365 = account()
+      await keeping(shelf(), 'at school', at365)
+      const { work, write } = await opened(shelf(), at365)
+      at365.refuses = true
+      write('at home')
+      await hide()
+      expect(work.state()).toBe('failed')
+      at365.refuses = false
+      const look = vi.spyOn(at365, 'look')
+      await hide(false)
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect([look.mock.calls.length, work.state()]).toEqual([0, 'failed'])
+      await vi.advanceTimersByTimeAsync(1)
+      expect([at365.there?.text, work.state()]).toEqual(['at home', 'account'])
+      await hide()
+      await hide(false)
+      await halfAMinute()
+      expect(look.mock.calls.length, 'once, because it has answered').toBe(1)
+    })
+
+    it('an opening that got no answer is made up for', async () => {
+      const hide = hideable(), at365 = account()
+      await keeping(shelf(), 'at school', at365)
+      at365.refuses = true
+      const { work, text } = await opened(shelf(), at365)
+      expect([text(), work.state()]).toEqual(['', 'off'])
+      at365.refuses = false
+      await hide()
+      await halfAMinute()
+      await hide(false)
+      expect([text(), work.state()]).toEqual(['at school', 'account'])
+    })
   })
 
   it('names every writing as the portal wants a version: 1 to 64 letters, digits, dots, lines and hyphens, and not "none"', async () => {
