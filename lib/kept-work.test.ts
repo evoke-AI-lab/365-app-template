@@ -83,6 +83,12 @@ async function keeping(on: Shelf, text: string, at365?: Account) {
 const pause = () => vi.advanceTimersByTimeAsync(1000)
 /** Everything that waits for an answer, and for no clock, is done. */
 const settled = () => vi.advanceTimersByTimeAsync(0)
+/** Nothing comes back from this place until the function that it gives is called. */
+function holdUp(place: { busy: Promise<void> }) {
+  let free = () => {}
+  place.busy = new Promise((done) => { free = done })
+  return free
+}
 /** The browser has the last change, and half a minute later the account. */
 const halfAMinute = () => vi.advanceTimersByTimeAsync(31_000)
 
@@ -324,6 +330,30 @@ describe('keepWork with the user\'s 365 account', () => {
     }
   })
 
+  it('a user who stops before the account has answered to the choice keeps nothing on this device, and the page stays as it is', async () => {
+    const { at365, school, tab } = await twoDevices(), answer = holdUp(at365)
+    void tab.work.choose('account')
+    await settled()
+    void tab.work.turnOff()
+    await settled()
+    answer()
+    await settled()
+    expect([tab.text(), school.there, at365.there?.text, tab.work.state()]).toEqual(['at school', null, 'at home', 'off'])
+  })
+
+  it('what the user writes while the chosen work is being stored here is kept too', async () => {
+    const { at365, school, tab } = await twoDevices(), written = holdUp(school)
+    tab.write('at school, later')
+    await pause()
+    void tab.work.choose('account')
+    await settled()
+    expect(tab.text()).toBe('at home')
+    tab.write('at home, and more')
+    written()
+    await halfAMinute()
+    expect([school.there?.text, at365.there?.text, tab.work.state()]).toEqual(['at home, and more', 'at home, and more', 'both'])
+  })
+
   it('the other device went on, and nothing was changed here: the next visit shows that, and keeps it here too', async () => {
     const at365 = account(), school = shelf()
     await keeping(school, 'start', at365)
@@ -437,18 +467,66 @@ describe('keepWork with the user\'s 365 account', () => {
     expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal', 'account'])
   })
 
-  it('a user who stops while the work is on its way to the account is told that it has arrived there', async () => {
-    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365)
-    let answer = () => {}
-    at365.busy = new Promise((done) => { answer = done })
+  it('a user who stops while the work is on its way loses the copy here at once, and is told when it has arrived in the account', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
     write('a goal')
     await work.turnOn()
     await settled()
     expect([work.state(), work.button()]).toEqual(['kept', 'forget'])
-    const stopped = work.turnOff()
+    void work.turnOff()
+    await settled()
+    expect([browser.there, work.state()]).toEqual([null, 'off'])
+    write('a goal, and more')
     answer()
-    await stopped
-    expect([browser.there, at365.there?.text, work.state(), work.button()]).toEqual([null, 'a goal', 'account', 'forgetAccount'])
+    await settled()
+    expect([browser.there, at365.there?.text, work.state(), work.button()]).toEqual([null, 'a goal', 'saving', 'forgetAccount'])
+    await halfAMinute()
+    expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal, and more', 'account'])
+  })
+
+  it('a copy that was on its way does not turn work of this device into work for the account', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365), answer = holdUp(at365)
+    write('a goal')
+    await work.turnOn()
+    await settled()
+    void work.turnOff()
+    await settled()
+    void work.turnOn('keep')
+    answer()
+    write('mine')
+    await halfAMinute()
+    expect([browser.there?.text, at365.there?.text, work.state(), work.button()]).toEqual(['mine', 'a goal', 'kept', 'forget'])
+  })
+
+  it('a change that this browser had not written when the user stopped is not said to be in the account', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await opened(browser, at365)
+    const answer = holdUp(at365), written = holdUp(browser)
+    write('a goal')
+    void work.turnOn()
+    await settled()
+    write('a goal, and more')
+    written()
+    await settled()
+    void work.turnOff()
+    await settled()
+    answer()
+    await settled()
+    expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal', 'saving'])
+    await halfAMinute()
+    expect([browser.there, at365.there?.text, work.state()]).toEqual([null, 'a goal, and more', 'account'])
+  })
+
+  it('a user who writes on while the copy here is being removed keeps it, and it is no work of another device', async () => {
+    const browser = shelf(), at365 = account(), { work, write } = await keeping(browser, 'a goal', at365), answer = holdUp(at365)
+    void work.turnOff()
+    await settled()
+    write('a goal, and more')
+    await pause()
+    answer()
+    await settled()
+    expect([browser.there?.text, at365.there?.text, work.state(), work.button()]).toEqual(['a goal, and more', 'a goal', 'kept', 'forgetHere'])
+    await halfAMinute()
+    expect([at365.there?.text, work.state()]).toEqual(['a goal, and more', 'both'])
   })
 
   it('the account gets the last change before the copy on this device goes', async () => {

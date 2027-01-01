@@ -8,7 +8,7 @@ const WORK = `${LIST}/work`
 
 /** The portal. Each test says what it answers, one after the other. */
 const fetchMock = vi.fn<(address: string, options: RequestInit) => Promise<Response>>()
-const asked = () => fetchMock.mock.calls.map(([address, { method }]) => `${method} ${address}`)
+const asked = () => fetchMock.mock.calls.map(([address, { method = 'GET' }]) => `${method} ${address}`)
 const sentWith = (call = 0) => new Headers(fetchMock.mock.calls[call][1].headers)
 
 const listed = (items: object[], itemBytes = 5_000_000) =>
