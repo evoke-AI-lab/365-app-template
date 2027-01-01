@@ -15,47 +15,60 @@ const NO_SUCH_DAY = 60
 export function shownBy(code: string): Shown {
   if (code.length > LONGEST_FORMAT) return null
   // There can be one format for what is more than nothing, and others for what is less, and for nothing.
-  for (const part of partsOf(code)) {
-    const plain = withoutTexts(part)
-    if (/[a-z0#?%]/.test(plain)) return momentOf(plain) ?? (plain.includes('%') ? 'percent' : hasUnit(part, plain) ? 'unit' : null)
+  for (const { signs, texts } of partsOf(code)) {
+    // A word or a currency can stand beside the number, as in `"HK$"0.00`, `[$€-407]0` or `0"元"`.
+    if (/[a-z0#?%]/.test(signs)) return momentOf(signs) ?? (signs.includes('%') ? 'percent' : isUnit(texts) || /\p{Sc}/u.test(signs) ? 'unit' : null)
   }
   return null
 }
 
-/** The parts of a format, which a semicolon keeps apart where it is no text. */
-function partsOf(code: string): string[] {
-  const parts = ['']
-  for (const [some] of code.matchAll(/"[^"]*"|[\\_*][^]|\[[^\]]*\]|[^]/g)) {
-    if (some === ';') parts.push('')
-    else parts[parts.length - 1] += some
+/** One part of a format: the signs that stand for something, in small letters, and the texts beside them. */
+type Part = { signs: string; texts: string }
+
+/**
+ * The parts of a format, which a semicolon keeps apart where it is no text. What is in quotes is only text, what comes after `\`, `_` or
+ * `*` is one letter or its room, and what is in brackets is a currency, a colour or a country, unless it counts hours: `[h]:mm`. Each
+ * leaves a space, or `dddd\ d`, a weekday and a day, would be five letters of one kind. It looks at each letter once: a small file can
+ * have half a million formats, and one of 255 brackets that are never closed is searched for long from each of them.
+ */
+export function partsOf(code: Iterable<string>): Part[] {
+  const parts: Part[] = [{ signs: '', texts: '' }]
+  let inside = '' // the sign with which what is no sign has begun
+  let bracket = ''
+  for (const c of code) {
+    const part = parts.at(-1)!
+    if (inside === '"' && c !== '"') part.texts += c
+    else if (inside === '[' && c !== ']') bracket += c
+    else if (inside === '[') {
+      if (/^(h+|m+|s+)$/i.test(bracket)) part.signs += `[${bracket.toLowerCase()}]`
+      else if (bracket.startsWith('$')) part.texts += bracket.slice(1).split('-')[0]
+      inside = bracket = ''
+    } else if (inside) {
+      if (inside === '\\') part.texts += c
+      inside = ''
+    } else if ('"[\\_*'.includes(c)) {
+      part.signs += ' '
+      inside = c
+    } else if (c === ';') parts.push({ signs: '', texts: '' })
+    else part.signs += c.toLowerCase()
   }
   return parts
 }
 
-/**
- * What is in quotes is only text, what comes after `\`, `_` or `*` is one letter or its room, and what is in brackets is a colour or a
- * country, unless it counts hours: `[h]:mm`. Each leaves a space, or `dddd\ d`, a weekday and a day, would be five letters of one kind.
- */
-const withoutTexts = (part: string) => part.replace(/"[^"]*"|[\\_*][^]|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, ' ').toLowerCase()
-
 /** What makes a text beside a number its unit: a letter or the sign of a currency, and not a bracket or a space. */
 export const isUnit = (text: string) => /[\p{L}\p{Sc}]/u.test(text)
 
-/** Whether a word or a currency stands beside the number, as in `"HK$"0.00`, `[$€-407]0` or `0"元"`. */
-function hasUnit(part: string, plain: string): boolean {
-  const texts = [...part.matchAll(/"([^"]*)"|\\([^])|\[\$([^\]-]*)/g)].flatMap(([, ...found]) => found).join('')
-  return isUnit(texts) || /\p{Sc}/u.test(plain)
-}
-
-/** What a format shows of a date or a time. Null when it is one of a number. */
-function momentOf(format: string): Moment | null {
-  const places = /s\]?\.(0+)/.exec(format)?.[1].length
-  const letters = format.replace(/general|am\/pm|a\/p|e[+-]/g, '').replace(/(s\]?)\.0+/, '$1')
+/** What the signs of a format show of a date or a time. Null when they are those of a number. */
+function momentOf(signs: string): Moment | null {
+  const places = /s\]?\.(0+)/.exec(signs)?.[1].length
+  const letters = signs.replace(/general|am\/pm|a\/p|e[+-]/g, ' ').replace(/(s\]?)\.0+/, '$1')
   if (/[#?%]/.test(letters) || (letters.includes('0') && !/[ymdh]/.test(letters))) return null
   const time = /[hs]/.test(letters)
   if (/\[[hms]+\]/.test(letters)) return { length: letters.includes('s') ? 'h:mm:ss' : 'h:mm', places }
-  const date = letters.replace(/h+[^a-z]*m+|m+[^a-z]*s/g, '') // beside an hour or a second, `m` is the minute
-  const shown = { year: /[ye]/.test(date), month: date.includes('m'), weekday: /ddd|aaa/.test(date), day: /(^|[^d])dd?(?!d)/.test(date), time, places }
+  const runs = letters.match(/([a-z])\1*/g) ?? []
+  const has = (some: RegExp) => runs.some((run) => some.test(run))
+  const month = runs.some((run, n) => run[0] === 'm' && runs[n - 1]?.[0] !== 'h' && runs[n + 1]?.[0] !== 's') // beside an hour or a second it is the minute
+  const shown = { year: has(/^[ye]/), month, weekday: has(/^(ddd|aaa)/), day: has(/^dd?$/), time, places }
   return Object.values(shown).some((has) => has === true) ? shown : null
 }
 

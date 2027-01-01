@@ -1,5 +1,6 @@
 import type { Allowance } from './allowance'
-import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber, type Shown } from './number-format'
+import { cellFormats } from './cell-format'
+import { DAY_0, DAY_0_MAC, shownNumber, type Shown } from './number-format'
 import { isOfComments, type OfficePackage } from './office-package'
 import type { Unread } from './section'
 import { oneLine, tableText, type Row } from './table'
@@ -14,7 +15,7 @@ export const WORKBOOK = 'xl/workbook.xml'
 export function sheetsOf(file: OfficePackage, allowed: Allowance, unread: Set<Unread>): Sheet[] {
   const named = file.named(WORKBOOK)
   const strings = sharedStrings(file.xml('xl/sharedStrings.xml'))
-  const formats = formatsOf(file.xml('xl/styles.xml'))
+  const formatOf = formatsIn(file.xml('xl/styles.xml'))
   let day0 = DAY_0
   const sheets: Sheet[] = []
   for (const token of tokensOf(file.xml(WORKBOOK))) {
@@ -22,7 +23,7 @@ export function sheetsOf(file: OfficePackage, allowed: Allowance, unread: Set<Un
     if (token.name === 'workbookPr' && /^(1|true)$/.test(token.attributes.date1904 ?? '')) day0 = DAY_0_MAC
     const path = token.name === 'sheet' ? named.get(token.attributes['r:id'] ?? '') : undefined
     if (!path) continue
-    const { text, drawings } = tableOf(file.xml(path), { strings, formats, day0, unread }, allowed)
+    const { text, drawings } = tableOf(file.xml(path), { strings, formatOf, day0, unread }, allowed)
     const beside = file.named(path)
     if ([...beside.values()].some(isOfComments)) unread.add('comments')
     sheets.push({ name: token.attributes.name ?? '', text, drawings: drawings.flatMap((id) => beside.get(id) ?? []) })
@@ -31,7 +32,7 @@ export function sheetsOf(file: OfficePackage, allowed: Allowance, unread: Set<Un
 }
 
 /** What all sheets of a file share. */
-type Book = { strings: string[]; formats: Shown[]; day0: number; unread: Set<Unread> }
+type Book = { strings: string[]; formatOf: (style: number) => Shown; day0: number; unread: Set<Unread> }
 
 /** The cells of a sheet, and the ids of its drawings. */
 function tableOf(xml: string, how: Book, allowed: Allowance): { text: string; drawings: string[] } {
@@ -52,7 +53,7 @@ function tableOf(xml: string, how: Book, allowed: Allowance): { text: string; dr
         column = -1
       } else if (name === 'c') {
         column = columnOf(attributes.r ?? '') ?? column + 1
-        cell = { type: attributes.t ?? 'n', shown: how.formats[Number(attributes.s ?? 0)] ?? null }
+        cell = { type: attributes.t ?? 'n', shown: how.formatOf(Number(attributes.s ?? 0)) }
         value = ''
       }
     } else if (token.name === 'c') {
@@ -84,20 +85,20 @@ function sharedStrings(xml: string): string[] {
   return strings.map(oneLine)
 }
 
-/** For each style of a cell, by its number, what kind of number it shows. */
-function formatsOf(xml: string): Shown[] {
-  const own = new Map<number, Shown>()
-  const styles: Shown[] = []
+/** Gives for a style of a cell, by its number, what kind of number it shows. */
+function formatsIn(xml: string): (style: number) => Shown {
+  const own = new Map<number, string>()
+  const styles: number[] = []
   let isCellStyle = false
   for (const token of tokensOf(xml)) {
     if (token.kind === 'text') continue
     if (token.name === 'cellXfs') isCellStyle = token.kind === 'open'
     if (token.kind !== 'open') continue
     const id = Number(token.attributes.numFmtId)
-    if (token.name === 'numFmt') own.set(id, shownBy(token.attributes.formatCode ?? ''))
-    if (token.name === 'xf' && isCellStyle) styles.push(own.get(id) ?? KNOWN_FORMATS.get(id) ?? null)
+    if (token.name === 'numFmt') own.set(id, token.attributes.formatCode ?? '')
+    if (token.name === 'xf' && isCellStyle) styles.push(id)
   }
-  return styles
+  return cellFormats(own, styles)
 }
 
 /** The column of `AB12`, counted from 0. */

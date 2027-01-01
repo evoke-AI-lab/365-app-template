@@ -1,7 +1,8 @@
 import { textAllowance } from './allowance'
 import { Bytes } from './bytes'
+import { cellFormats } from './cell-format'
 import { decoderOf } from './code-page'
-import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber, type Shown } from './number-format'
+import { DAY_0, DAY_0_MAC, shownNumber, type Shown } from './number-format'
 import { textSections, type Section, type Unread } from './section'
 import { oneLine, remarksText, tableText, type Remark, type Row } from './table'
 import { FileProblem } from './types'
@@ -25,7 +26,7 @@ const ERRORS: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: 
 
 /** One record of the file. `more` is what did not fit into it, and follows in records of its own. */
 type Part = { kind: number; data: Bytes; more: Bytes[] }
-type Book = { isUnicode: boolean; decoder: TextDecoder; day0: number; strings: string[]; formats: Shown[]; sheets: { name: string; kind: number; at: number }[] }
+type Book = { isUnicode: boolean; decoder: TextDecoder; day0: number; strings: string[]; formatOf: (style: number) => Shown; sheets: { name: string; kind: number; at: number }[] }
 
 /**
  * The sheets of an Excel 5–2003 file in their order, each as a table, as sheet.ts gives those of a new one. What is left out goes into
@@ -67,20 +68,19 @@ function bookOf(file: Bytes): Book {
   const version = file.u16(4)
   if (BEGIN_BEFORE.includes(file.u16(0)) || (file.u16(0) === BEGIN && version < EXCEL_5)) throw new FileProblem('oldOffice')
   if (file.u16(0) !== BEGIN || (version !== EXCEL_97 && version !== EXCEL_5)) throw new FileProblem('damaged')
-  const book: Book = { isUnicode: version === EXCEL_97, decoder: decoderOf(1252), day0: DAY_0, strings: [], formats: [], sheets: [] }
-  const own = new Map<number, Shown>()
+  const own = new Map<number, string>()
   const styles: number[] = []
+  const book: Book = { isUnicode: version === EXCEL_97, decoder: decoderOf(1252), day0: DAY_0, strings: [], formatOf: cellFormats(own, styles), sheets: [] }
   for (const { kind, data, more } of recordsOf(file, 0, file.length)) {
     if (kind === END) break
     if (kind === PASSWORD) throw new FileProblem('password')
     if (kind === CODE_PAGE) book.decoder = decoderOf(data.u16(0))
     else if (kind === DATES) book.day0 = data.u16(0) === 1 ? DAY_0_MAC : DAY_0
     else if (kind === SHEET) book.sheets.push({ at: data.u32(0), kind: data.u8(5), name: textIn(book, data, 6, 1) })
-    else if (kind === FORMAT) own.set(data.u16(0), shownBy(textIn(book, data, 2, book.isUnicode ? 2 : 1)))
+    else if (kind === FORMAT) own.set(data.u16(0), textIn(book, data, 2, book.isUnicode ? 2 : 1))
     else if (kind === STYLE) styles.push(data.u16(2))
     else if (kind === STRINGS) book.strings = sharedStrings([data, ...more])
   }
-  book.formats = styles.map((id) => own.get(id) ?? KNOWN_FORMATS.get(id) ?? null)
   return book
 }
 
@@ -99,7 +99,7 @@ function contentsOf(file: Bytes, from: number, to: number, book: Book, unread: S
     rows.get(number)!.cells[column] = text
   }
   const shown = (number: number, style: number) => {
-    const format = book.formats[style] ?? null
+    const format = book.formatOf(style)
     if (format === 'unit') unread.add('units')
     return shownNumber(number, format, book.day0)
   }
