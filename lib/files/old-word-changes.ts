@@ -36,10 +36,10 @@ export function looksOf(changes: Bytes): Looks {
   return looks
 }
 
-/** The look that a whole piece has, by the two bytes about it. `lists` are the changes that stand before all pieces. */
-export function looksOfPiece(about: number, lists: Bytes[]): Looks {
+/** The look that a whole piece has, by the two bytes about it. `listed` are those of the changes that stand before all pieces. */
+export function looksOfPiece(about: number, listed: Looks[]): Looks {
   const looks: Looks = {}
-  if (about & 1) return lists[about >> 1] ? looksOf(lists[about >> 1]) : looks
+  if (about & 1) return listed[about >> 1] ?? looks
   const number = SHORT.get((about >> 1) & 0x7f)
   if (number !== undefined) change(looks, number, about >> 8)
   return looks

@@ -1,7 +1,7 @@
 import { textAllowance, type Allowance } from './allowance'
 import type { Bytes } from './bytes'
 import { Lines, once } from './lines'
-import { looksOfPiece, type Looks } from './old-word-changes'
+import { looksOf, looksOfPiece, type Looks } from './old-word-changes'
 import { marksOf, type Paragraph } from './old-word-marks'
 import { pictureFonts } from './old-word-fonts'
 import { hidingStyles } from './old-word-styles'
@@ -56,10 +56,11 @@ export function oldWordSections(word: Bytes, stream: (name: string) => Bytes | u
  * a zero. The text lies in pieces, in the order in which it was written and not in the one in which it is read.
  */
 function textOf(word: Bytes, list: Bytes, marks: ReturnType<typeof marksOf>): string {
-  // A file that was saved in a hurry has changes for whole pieces, and the longer ones come before all pieces.
-  const changes: Bytes[] = []
+  // A file that was saved in a hurry has changes for whole pieces, and the longer ones come before all pieces. They are read here, once
+  // each: a hundred thousand pieces of twelve bytes can name the same 64 KB.
+  const changes: Looks[] = []
   let at = 0
-  for (; list.u8(at) === 1; at += 3 + list.u16(at + 1)) changes.push(list.within(at + 3, list.u16(at + 1)))
+  for (; list.u8(at) === 1; at += 3 + list.u16(at + 1)) changes.push(looksOf(list.within(at + 3, list.u16(at + 1))))
   if (list.u8(at) !== 2) throw new FileProblem('damaged')
   const pieces = list.within(at + 5, list.u32(at + 1))
   const count = Math.floor((pieces.length - 4) / 12)
