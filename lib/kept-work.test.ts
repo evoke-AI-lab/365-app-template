@@ -1361,6 +1361,36 @@ describe('keepWork with the user\'s 365 account', () => {
       await Promise.all([work.turnOff('forgetAccount'), work.turnOff('forgetAccount')])
       expect([at365.there?.text, text(), work.state()]).toEqual(['at home', 'start', 'off'])
     })
+
+    it('pressed twice before the first is answered, it leaves alone what the first has found', async () => {
+      const { at365, school } = await behind()
+      await Promise.all([school.work.press('forgetAccount'), school.work.press('forgetAccount')])
+      expect([at365.there?.text, school.text(), school.work.state()]).toEqual(['start, and an hour at home', 'start, and an hour at home', 'account'])
+    })
+
+    it('nor does the second delete it after a stop, where the user has yet to choose', async () => {
+      const at365 = account(), { work, text } = await keeping(shelf(), 'start', at365)
+      await work.press('forget')
+      at365.there = { text: 'at home', mark: 'home' }
+      await Promise.all([work.press('forgetAccount'), work.press('forgetAccount')])
+      expect([at365.there?.text, text(), work.state()]).toEqual(['at home', 'start', 'two'])
+    })
+
+    it('leaves alone what the page finds by itself after the press, when the user comes back to it', async () => {
+      const hide = hideable(), at365 = account()
+      await keeping(shelf(), 'start', at365)
+      const { work, text } = await opened(shelf(), at365)
+      at365.refuses = true
+      await work.press('forgetAccount')
+      Object.assign(at365, { refuses: false, there: { text: 'at home', mark: 'home' } })
+      await halfAMinute()
+      const answer = holdUp(at365)
+      await hide(false)
+      const pressed = work.press('forgetAccount')
+      answer()
+      await pressed
+      expect([at365.there?.text, text(), work.state()]).toEqual(['at home', 'at home', 'account'])
+    })
   })
 
   describe('the buttons of a user who has stopped', () => {
