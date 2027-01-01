@@ -7,10 +7,13 @@ import { inFont, isPictureFont, symbolOfField } from './symbol-font'
 import { FileProblem } from './types'
 
 type PartName = 'text' | 'boxes' | 'headers' | 'footnotes' | 'comments'
-/** What holds until the end of a group. `part` is null in one that says nothing to a reader, and a field whose code was enough needs no result. */
+/**
+ * What holds until the end of a group. `part` is null in one that says nothing to a reader, and a field whose code was enough needs no
+ * result. What the style of a paragraph hides stands apart from what the letters say, because it ends with the paragraph.
+ */
 type State = {
   part: PartName | null; isFonts: boolean; isStyles: boolean; isCode: boolean; needsNoResult: boolean
-  font: number; fallback: number; isDeleted: boolean; isHidden: boolean; isInTable: boolean; heading: number
+  font: number; fallback: number; isDeleted: boolean; isHidden: boolean; isStyleHidden: boolean; isInTable: boolean; heading: number
 }
 
 /** Groups whose text stands beside the page or in a place of its own. */
@@ -53,7 +56,8 @@ export function readRtf(file: Uint8Array): Reading {
   const styles = styling()
   const groups: State[] = []
   let state: State = {
-    part: 'text', isFonts: false, isStyles: false, isCode: false, needsNoResult: false, font: -1, fallback: 1, isDeleted: false, isHidden: false, isInTable: false, heading: 0,
+    part: 'text', isFonts: false, isStyles: false, isCode: false, needsNoResult: false, font: -1, fallback: 1,
+    isDeleted: false, isHidden: false, isStyleHidden: false, isInTable: false, heading: 0,
   }
   let fieldCode = ''
   let bytes: number[] = [] // of a text in a code page, where a character may have two
@@ -61,7 +65,7 @@ export function readRtf(file: Uint8Array): Reading {
   let isFirst = false // nothing has come yet in this group: only there a star has a meaning
   let isStarred = false
 
-  const isSeen = () => state.part && !state.isDeleted && !state.isHidden
+  const isSeen = () => state.part && !state.isDeleted && !state.isHidden && !state.isStyleHidden
   const add = (text: string) => {
     if (state.part && isSeen()) parts[state.part].add(text)
   }
@@ -117,10 +121,11 @@ export function readRtf(file: Uint8Array): Reading {
     else if (name === 'intbl') state.isInTable = isOn
     else if (name === 'outlinelevel') state.heading = Math.max(0, (value ?? 0) + 1)
     else if (name === 'deleted') state.isDeleted = isOn
-    else if (name === 'v') state.isHidden = isOn
-    else if ((name === 's' || name === 'cs') && styles.isHiding(value ?? 0)) state.isHidden = true
-    else if (name === 'plain') Object.assign(state, { isDeleted: false, isHidden: false })
-    else if (name === 'pard') Object.assign(state, { isInTable: false, heading: 0 })
+    else if (name === 'v') Object.assign(state, { isHidden: isOn, isStyleHidden: isOn && state.isStyleHidden })
+    else if (name === 's') state.isStyleHidden = styles.isHiding(value ?? 0)
+    else if (name === 'cs') state.isHidden ||= styles.isHiding(value ?? 0)
+    else if (name === 'plain') Object.assign(state, { isDeleted: false, isHidden: false, isStyleHidden: false })
+    else if (name === 'pard') Object.assign(state, { isStyleHidden: false, isInTable: false, heading: 0 })
   }
 
   function endParagraph(): void {
