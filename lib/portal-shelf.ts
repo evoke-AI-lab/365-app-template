@@ -17,14 +17,15 @@ const CALL_LIMIT_MS = 60_000
 /** With the mark at the beginning, if there is one: what comes back has to be what was sent. */
 const UTF_8 = new TextDecoder('utf-8', { ignoreBOM: true })
 
-type List = { keeps: false } | { keeps: true; itemBytes: number; items: { key: string }[] }
+type List = { keeps: false } | { keeps: true; itemBytes: number; items: { key: string; version: string }[] }
 
 class Refused extends Error {
-  constructor(readonly code: string) {
+  /** `version`: of what is there, which the portal says with `changed`. null: nothing. It is not in the message. */
+  constructor(readonly code: string, readonly version?: string | null) {
     super(`The 365 account refused: ${code}`)
   }
 }
-const isRefusedAs = (code: string, e: unknown) => e instanceof Refused && e.code === code
+const isRefusedAs = (code: string, e: unknown): e is Refused => e instanceof Refused && e.code === code
 
 /** null for a copy on its own, which has no portal. `place`: this user's place in this app (lib/place.ts). */
 export function portalShelf(place: string): Account | null {
@@ -45,10 +46,10 @@ export function portalShelf(place: string): Account | null {
       signal: AbortSignal.timeout(CALL_LIMIT_MS),
     })
     if (answer.ok) return answer
-    const code: unknown = (await answer.json().catch(() => null))?.error?.code
+    const { code, version }: { code?: unknown; version?: string | null } = (await answer.json().catch(() => null))?.error ?? {}
     isOver = answer.status === 401 || code === 'other_account'
     notBefore = Math.max(notBefore, Date.now() + (Number(answer.headers.get('retry-after')) || 0) * 1000)
-    throw new Refused(typeof code === 'string' ? code : `status ${answer.status}`)
+    throw new Refused(typeof code === 'string' ? code : `status ${answer.status}`, version)
   }
 
   return {
@@ -56,14 +57,17 @@ export function portalShelf(place: string): Account | null {
       const kept: List = await (await call(list)).json()
       if (!kept.keeps) return 'off'
       most = kept.itemBytes
-      if (!kept.items.some(({ key }) => key === ITEM)) return null
+      return { mark: kept.items.find(({ key }) => key === ITEM)?.version ?? null }
+    },
+
+    async read() {
       try {
         const answer = await call(work)
         const mark = answer.headers.get('x-365-version')
         if (mark === null) throw new Refused('no version')
         return { text: UTF_8.decode(await answer.arrayBuffer()), mark }
       } catch (e) {
-        if (isRefusedAs('not_found', e)) return null // deleted since the list was made
+        if (isRefusedAs('not_found', e)) return null
         throw e
       }
     },
@@ -81,7 +85,7 @@ export function portalShelf(place: string): Account | null {
         })
         return true
       } catch (e) {
-        if (isRefusedAs('changed', e)) return false
+        if (isRefusedAs('changed', e) && e.version !== undefined) return { mark: e.version }
         if (isRefusedAs('item_too_large', e)) most = body.length - 1
         throw e
       }

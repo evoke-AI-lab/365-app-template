@@ -39,12 +39,17 @@ function account() {
     if (it.refuses) throw new Error('allowance_full')
   }
   const its: Account = {
-    async look() { await use(); return it.isOff ? 'off' : it.there },
+    async look() { await use(); return it.isOff ? 'off' : { mark: it.there?.mark ?? null } },
+    async read() {
+      await use()
+      if (it.isOff) throw new Error('app_keeps_nothing')
+      return it.there
+    },
     async replace(over, { text, mark }) {
       await use()
       if (it.isOff || mark === over) throw new Error(it.isOff ? 'app_keeps_nothing' : 'invalid_request')
       if (it.there?.mark !== mark) {
-        if ((it.there?.mark ?? null) !== over) return false
+        if ((it.there?.mark ?? null) !== over) return { mark: it.there?.mark ?? null }
         it.there = { text, mark }
         it.writes++
       }
@@ -274,7 +279,7 @@ describe('whichWork', () => {
     [{ mark: 'b', sent: 'a' }, null, 'gone'], [{ mark: 'b', sent: 'a' }, 'b', 'same'], [{ mark: 'b', sent: 'a' }, 'a', 'send'],
     [{ mark: 'a', sent: 'a' }, 'b', 'take'], [{ mark: 'b', sent: 'a' }, 'c', 'two'],
   ])('here %j, in the account %j: %s', (here, there, which) => {
-    expect(whichWork(here && { text: '', ...here }, there === null ? null : { text: '', mark: there })).toBe(which)
+    expect(whichWork(here, there)).toBe(which)
   })
 })
 
@@ -330,6 +335,17 @@ describe('keepWork with the user\'s 365 account', () => {
     await halfAMinute()
     return { at365, school }
   }
+
+  it('says only that this browser has the work while the newer work of another device is still being read', async () => {
+    const { at365, school } = await wentOnAtHome(), { read } = at365
+    let answer = () => {}
+    at365.read = () => new Promise((done) => { answer = () => done(read()) })
+    const tab = await opened(school, at365)
+    expect([tab.text(), tab.work.state()]).toEqual(['start', 'kept'])
+    answer()
+    await settled()
+    expect([tab.text(), tab.work.state()]).toEqual(['start, and an hour at home', 'both'])
+  })
 
   /** At school the last change did not reach the account any more, and at home the user went on with what was there. */
   async function twoDevices() {
@@ -524,6 +540,23 @@ describe('keepWork with the user\'s 365 account', () => {
     second.write('five')
     await halfAMinute()
     expect([at365.there?.text, second.work.state()]).toEqual(['five', 'account'])
+  })
+
+  it('what another device sends between the two tries of this page is something to choose, and is not asked for', async () => {
+    const at365 = account(), { work, write } = await keeping(shelf(), 'one', at365), { replace } = at365
+    at365.losesAnswers = true
+    write('two')
+    await halfAMinute() // stored
+    at365.losesAnswers = false
+    const look = vi.spyOn(at365, 'look')
+    at365.replace = async (over, kept) => {
+      const answer = await replace(over, kept)
+      Object.assign(at365, { replace, there: { text: 'at home', mark: 'home' } })
+      return answer
+    }
+    write('three')
+    await halfAMinute()
+    expect([at365.there?.text, work.state(), look.mock.calls.length]).toEqual(['at home', 'two', 0])
   })
 
   it.each([{ refuses: true }, { isOff: true }])('the account refuses, or the tick is gone: kept, and nothing is lost (%j)', async (trouble) => {

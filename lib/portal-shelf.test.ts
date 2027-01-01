@@ -44,29 +44,31 @@ afterEach(() => {
 })
 
 describe('portalShelf', () => {
-  it('asks the list first, and for the work only when there is some', async () => {
+  it('asks the list alone for what is there, and for the work itself only when that is to be read', async () => {
     answers(Response.json({ keeps: false }), listed([]), listed([item('another')]), listed([item('work')]), bytes('a goal', 'b'))
     const shelf = opened()
     expect(await shelf.look()).toBe('off')
-    expect(await shelf.look()).toBeNull()
-    expect(await shelf.look()).toBeNull()
-    expect(await shelf.look(), 'with the version that came with the text').toEqual({ text: 'a goal', mark: 'b' })
+    expect(await shelf.look()).toEqual({ mark: null })
+    expect(await shelf.look()).toEqual({ mark: null })
+    expect(await shelf.look()).toEqual({ mark: 'a' })
+    expect(await shelf.read(), 'with the version that came with the text').toEqual({ text: 'a goal', mark: 'b' })
     expect(asked()).toEqual([`GET ${LIST}`, `GET ${LIST}`, `GET ${LIST}`, `GET ${LIST}`, `GET ${WORK}`])
     for (const call of [0, 4]) expect(sentWith(call).get('x-365-place')).toBe(PLACE)
   })
 
-  it('finds nothing when the work is deleted between the list and the reading', async () => {
-    answers(listed([item('work')]), refused(404, 'not_found'))
-    expect(await opened().look()).toBeNull()
+  it('finds nothing to read when the work was deleted since the list was made', async () => {
+    answers(refused(404, 'not_found'))
+    expect(await opened().read()).toBeNull()
   })
 
-  it('sends the place, its version and the one that it replaces, and says false for changed', async () => {
-    answers(stored(), stored(), refused(409, 'changed', { version: 'c' }))
+  it('sends the place, its version and the one that it replaces, and says what is there instead', async () => {
+    answers(stored(), stored(), refused(409, 'changed', { version: 'c' }), refused(409, 'changed', { version: null }))
     const shelf = opened()
     expect(await shelf.replace(null, { text: '目標', mark: 'a' })).toBe(true)
     expect(await shelf.replace('a', { text: 'a goal', mark: 'b' })).toBe(true)
-    expect(await shelf.replace('a', { text: 'a goal', mark: 'd' })).toBe(false)
-    expect(asked()).toEqual([`PUT ${WORK}`, `PUT ${WORK}`, `PUT ${WORK}`])
+    expect(await shelf.replace('a', { text: 'a goal', mark: 'd' })).toEqual({ mark: 'c' })
+    expect(await shelf.replace('a', { text: 'a goal', mark: 'd' }), 'deleted').toEqual({ mark: null })
+    expect(asked()).toEqual([`PUT ${WORK}`, `PUT ${WORK}`, `PUT ${WORK}`, `PUT ${WORK}`])
     const names = [0, 1, 2].map((call) => ['x-365-place', 'x-365-version', 'x-365-over'].map((name) => sentWith(call).get(name)))
     expect(names).toEqual([[PLACE, 'a', 'none'], [PLACE, 'b', 'a'], [PLACE, 'd', 'a']])
     expect(await new Response(fetchMock.mock.calls[0][1].body).text()).toBe('目標')
@@ -74,14 +76,14 @@ describe('portalShelf', () => {
 
   it('a refusal is no "something else is there"', async () => {
     const shelf = opened()
-    for (const [status, code] of [[409, 'allowance_full'], [409, 'too_many_items'], [403, 'app_keeps_nothing'], [503, 'store_full'], [503, 'store_unavailable']] as const) {
+    for (const [status, code] of [[409, 'allowance_full'], [409, 'too_many_items'], [403, 'app_keeps_nothing'], [503, 'store_full'], [503, 'store_unavailable'], [409, 'changed']] as const) {
       answers(refused(status, code))
       await expect(shelf.replace('a', { text: 'a goal', mark: 'b' }), code).rejects.toThrow()
     }
     answers(new Response('<html>', { status: 502 }), refused(503, 'store_unavailable'))
     await expect(shelf.look()).rejects.toThrow()
-    await expect(shelf.look()).rejects.toThrow()
-    expect(fetchMock).toHaveBeenCalledTimes(7)
+    await expect(shelf.read()).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(8)
   })
 
   it('does not send what is larger than the portal takes', async () => {
@@ -113,8 +115,8 @@ describe('portalShelf', () => {
     answers(stored())
     const shelf = opened(), text = '\uFEFF目標,完成\r\n'
     await shelf.replace(null, { text, mark: 'a' })
-    answers(listed([item('work')]), new Response(fetchMock.mock.calls[0][1].body, { headers: { 'x-365-version': 'a' } }))
-    expect(await shelf.look()).toEqual({ text, mark: 'a' })
+    answers(new Response(fetchMock.mock.calls[0][1].body, { headers: { 'x-365-version': 'a' } }))
+    expect(await shelf.read()).toEqual({ text, mark: 'a' })
   })
 
   it('deletes the one item, and never asks for everything to be deleted', async () => {
@@ -131,10 +133,11 @@ describe('portalShelf', () => {
     await vi.advanceTimersByTimeAsync(86_400_000)
     await expect(shelf.replace('a', { text: 'a goal', mark: 'b' })).rejects.toThrow()
     await expect(shelf.look()).rejects.toThrow()
+    await expect(shelf.read()).rejects.toThrow()
     await expect(shelf.clear()).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     answers(listed([]))
-    expect(await opened().look(), 'a new page').toBeNull()
+    expect(await opened().look(), 'a new page').toEqual({ mark: null })
   })
 
   it('asks no sooner again than the portal says', async () => {
@@ -154,7 +157,8 @@ describe('portalShelf', () => {
     )
     const shelf = opened(), write = () => shelf.replace('a', { text: 'a goal', mark: 'b' })
     await expect(write()).rejects.toThrow()
-    expect(await shelf.look()).toEqual({ text: 'a goal', mark: 'a' })
+    expect(await shelf.look()).toEqual({ mark: 'a' })
+    expect(await shelf.read()).toEqual({ text: 'a goal', mark: 'a' })
     await expect(shelf.clear()).rejects.toThrow()
     await expect(write()).rejects.toThrow()
     await shelf.clear()
