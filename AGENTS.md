@@ -155,7 +155,7 @@ own, the work stays in the browser only. A copy never asks a portal.
 <Activity place={placeOf(user)} />
 
 // The browser. `text()` gives what the app would write into a file, and `read` checks it as strictly as a file.
-// `show` is called when the state or the button is another.
+// `show` is called when the state or a button is another.
 const kept = keepWork(browserShelf(place), text, show, portalShelf(place))
 kept.open((found, instead) => {        // once, when the page opens. `found` may come again, and late
   if (hasBegun && !instead) return false // `instead`: in the place of what is on the page
@@ -164,13 +164,10 @@ kept.open((found, instead) => {        // once, when the page opens. `found` may
 })
 kept.change() // after every change; it writes when the user pauses, or leaves
 
-// On screen: the state, keptWords[kept.state()][locale], and one button, keptWords[kept.button()][locale]. When it is pressed:
-const asked = kept.button()
-if (await saysYes(keptWords[`${asked}Ask`][locale])) {
-  if (asked === 'keep' || asked === 'keepBoth') kept.turnOn(asked)
-  else kept.turnOff(asked) // deletes what the button named, and nothing else
-}
-// In the state `two` there are two buttons in its place, keptWords.chooseHere and keptWords.chooseAccount:
+// On screen: the state, keptWords[kept.state()][locale], and a button for each of kept.buttons(), keptWords[asked][locale].
+// When the one that says `asked` is pressed:
+if (await saysYes(keptWords[`${asked}Ask`][locale])) kept.press(asked) // does what the button says, and nothing else
+// In the state `two` there are two others in their place, keptWords.chooseHere and keptWords.chooseAccount:
 kept.choose('here') // or 'account'
 ```
 
@@ -185,18 +182,21 @@ kept.choose('here') // or 'account'
   against". The names of the places only stop one app from writing over another by mistake. An app that has to keep something
   private needs a web address of its own: ask an owner first.
 - **Show every state** (`KeptState`). `isSafe(state)` says whether leaving the page has to ask: when it is false, the last changes may be
-  on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has ended.
+  on the page only. `kept` is also what is true while the account does not answer, is full, or the sign-in has ended. `unseen` belongs
+  on an empty page too: the account has work that did not come, so who begins anew there will have to choose. The page asks again by
+  itself.
 - **Stop means stop.** From the yes on nothing more is sent. When the account still has work from this app, this page's own or
-  another device's, the state is `left`, and not `off`: its words say so, and the button deletes it. Only a new yes (`turnOn`) keeps
-  again, and writes over nothing that the user has not seen.
+  another device's, the state is `left`, and not `off`: its words say so, and there are two buttons, a new yes and the deletion there.
+  Only a new yes keeps again, and it writes over nothing that the user has not seen.
 - **The page does not wait for the account.** It shows what this browser has at once. The account's answer may come after the user has
-  begun. Newer work from another device takes the place of this browser's only on a page without a change: then `instead` is true, as
-  it is when the user has chosen that work. Otherwise the page stays as it is, and the state is `two`.
+  begun. Newer work from another device takes the place of what the page shows only when that has no change which the account never had:
+  then `instead` is true, as it is when the user has chosen that work. Otherwise the page stays as it is, and the state is `two`.
 - **Two devices can differ.** In `two` nothing is sent until the user has chosen, and the choice replaces the other work: the words
   say to save a file first.
-- **One button, for the nearest copy.** First it removes the work from this device, and the account keeps it. Then it deletes it
+- **The nearest copy goes first.** The button removes the work from this device, and the account keeps it. The next one deletes it
   there. So a pupil who tidies up a school computer does not lose what they go on with at home. The copy here goes only after the
-  account has shown that it has the same.
+  account has shown that it has the same. And what another device has sent since is not deleted there: the page shows it, or the user
+  chooses.
 - **The file stays.** Browsers clear their storage, Safari after 7 days without a visit, and an account can be full. So the work can
   still be saved as a file and opened again, and the page says so.
 - **The slug and the form of the text stay,** or the new version still reads the old form. Otherwise people lose their work. And

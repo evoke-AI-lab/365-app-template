@@ -37,7 +37,7 @@ pnpm dev
 2. 學生用另一個視窗打開[第二步](http://localhost:3651/?ddstep=2#G16)，保留 3 × 5 的菜圃，再加闊一米。比較 15 和 16 平方米。老師切換投影片，學生仍看見獲派的問題。
 3. 學生把觀察加入回應，寫一句自己的解釋，再下載功課 PDF。教師可以直接閱讀，或匯入原檔與另一個答案並排比較。只傳送題號和步驟的連結不會代交功課。跨裝置派題要用學生可連線且有權進入的網址。
 4. 作品要留待下次編輯時，另行儲存 `.dd365` 作品檔。分別取消作品及 PDF 下載，離頁提示應保留。找到正確檔案後才確認，確認其中一份不應清除另一份的提示。改動後要再儲存。關閉分頁或裝置斷電仍可能遺失未儲存資料。
-5. 按「在這部裝置保留」，改一步，關閉分頁再打開，作品應自動出現。用兩個分頁先後改動，後改的一頁應提示不再自動保留。按「不再保留」後重新載入，頁面應回到最初的樣子。給老師的回應不會保留。在 365 之下，如果超級管理員在入口網站的 App 表格勾選了保留用戶的作品，按鈕會是「在這部裝置及 365 帳戶保留」，同一用戶在另一部裝置打開時也會看到作品；兩部裝置的作品不同時，頁面會請用戶選擇繼續使用哪一份。本機試用沒有入口網站，看不到這部分。
+5. 按「在這部裝置保留」，改一步，關閉分頁再打開，作品應自動出現。用兩個分頁先後改動，後改的一頁應提示不再自動保留。按「不再保留」後重新載入，頁面應回到最初的樣子。給老師的回應不會保留。在 365 之下，如果超級管理員在入口網站的 App 表格勾選了保留用戶的作品，按鈕會是「在這部裝置及 365 帳戶保留」，同一用戶在另一部裝置打開時也會看到作品；兩部裝置的作品不同時，頁面會請用戶選擇繼續使用哪一份。停止保留後，如果 365 帳戶內仍有作品，頁面會有兩個按鈕：再次保留，或從帳戶刪除。本機試用沒有入口網站，看不到這部分。
 
 | 手機上選路 | 在分鏡中加入停頓 | 分辨零和未量度 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Use the existing demo when you only need the base app. To start a classroom acti
 
 Open the [teacher plan](http://localhost:3651/?prepare=20#G16) and assign step two. In a separate [student window](http://localhost:3651/?ddstep=2#G16), keep a 3 by 5 garden and increase the width by one metre. Ask why 15 square metres became 16 with the same fence. Advance the board and check that the pupil is still answering the assigned prompt. Repeat with the other preset. Use a reachable, authorised host for another device.
 
-Students choose which observation to include. A response PDF can be read directly or returned through a school channel for side-by-side discussion. An editable `.dd365` project is separate. Cancel each download and check the leave warning. Confirm a copy only after finding it. Further edits invalidate the receipt. Work stays in the tab, with no background submission, unless the user presses “Keep on this device”: then it is back on the next visit in the same browser. Try that too, with a reload, with two tabs, and with “Stop keeping”. A response to the teacher is never kept. Under 365, when a super admin has ticked in the app's form at the portal that users' work is kept there, the button is “Keep here and in my 365 account”, and the same user finds the work on another device. When the two devices differ, the page asks which work to go on with. A local trial has no portal and does not show this.
+Students choose which observation to include. A response PDF can be read directly or returned through a school channel for side-by-side discussion. An editable `.dd365` project is separate. Cancel each download and check the leave warning. Confirm a copy only after finding it. Further edits invalidate the receipt. Work stays in the tab, with no background submission, unless the user presses “Keep on this device”: then it is back on the next visit in the same browser. Try that too, with a reload, with two tabs, and with “Stop keeping”. A response to the teacher is never kept. Under 365, when a super admin has ticked in the app's form at the portal that users' work is kept there, the button is “Keep here and in my 365 account”, and the same user finds the work on another device. When the two devices differ, the page asks which work to go on with. Who stops while the account still has work gets two buttons: to keep it again, or to delete it there. A local trial has no portal and does not show this.
 
 ### Author and verify
 
