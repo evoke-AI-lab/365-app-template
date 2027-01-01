@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { fixture } from './fixtures'
 import { readBroken } from './fixtures/broken'
-import { iwork, joined, little, type Fields, type Objects } from './fixtures/iwa'
+import { block, framed, iwork, joined, little, varint, type Fields, type Objects } from './fixtures/iwa'
 import { readIwork } from './iwork'
 
 /** A `.key` file, which is a zip. Git leaves out what is called `.key`, because a private key often is. */
@@ -118,13 +118,13 @@ describe('a Numbers spreadsheet', () => {
   })
 
   it('has of a date what its format shows, also when it is a format that somebody made for this file', () => {
-    const letters = ['M/d/yy', 'LLLL', 'h:mm a', "EEEE 'day'", 'QQQ y', 'MMMM y', 'yyyy', 'M/d/yy h:mm', 'w']
+    const letters = ['M/d/yy', 'LLLL', 'h:mm a', "EEEE 'day'", 'QQQ y', 'MMMM y', 'yyyy', 'M/d/yy h:mm', 'w', 'h:mm:ss a']
     const formats: Fields[] = [...letters.map((format) => ({ 1: 261, 14: format })), { 1: 272, 41: { 1: 7, 2: 9 } }, { 1: 272, 41: { 1: 8, 2: 9 } }]
     const own: Objects[number] = [90, 222, { 1: [{ 1: 5, 2: 9 }, { 1: 7, 2: 9 }], 2: ['y', 'd'].map((format) => ({ 1: 'Own', 2: 272, 3: { 1: 272, 18: format } })) }]
     const cells = formats.map((_, n) => newCell(DATE, 0xa004, f64(86_400 * 9495 + 34_200), little(9, 4), little(n + 1, 4)))
     const [{ contents }] = spreadsheet(['S', [...table(10, 'T', cells.length, [cells], { formats }), own]])
     expect((contents[0] as { text: string }).text.split('\n')[2].split('\t').slice(1))
-      .toEqual(['2026-12-31', 'December', '09:30:00', 'Thursday', 'Q4 2026', '2026-12', '2026', '2026-12-31 09:30:00', '2026-12-31', '31', '2026-12-31 09:30:00'])
+      .toEqual(['2026-12-31', 'December', '09:30', 'Thursday', 'Q4 2026', '2026-12', '2026', '2026-12-31 09:30', '2026-12-31', '09:30:00', '31', '2026-12-31 09:30:00'])
   })
 
   it('says of a pivot table that its totals are missing, and of a file that the units beside its numbers are', () => {
@@ -181,6 +181,19 @@ describe('readIwork', () => {
   it('opens the zip in a zip that some versions make', () => {
     const inside = iwork([[1, 10_000, { 4: to(2) }], text(2, 'inside')])
     expect(readIwork(zipSync({ 'a.pages/Index.zip': inside })).sections).toEqual([{ name: '', contents: [{ text: 'inside' }] }])
+  })
+
+  it('is too long when a few kilobytes unpack to a thousand times as much, also in the packing of Apple and in a zip in a zip', () => {
+    const copies = Array.from({ length: 1024 }, (_, n) => Uint8Array.of(((n ? 64 : 63) - 1) * 4 + 2, 1, 0)) // so many bytes, from one place back
+    const zeros = framed(joined([varint(65_536), Uint8Array.of(0, 0), ...copies])), times = 1000
+    const start = joined([Uint8Array.of(74), varint(times * 65_536)]), about = joined([Uint8Array.of(8, 1, 24), varint(start.length + times * 65_536)])
+    const head = joined([Uint8Array.of(8, 1, 18, about.length), about])
+    const packed = joined([block(joined([varint(head.length), head, start])), ...Array<Uint8Array>(times).fill(zeros)])
+    const inside = zipSync({ 'Index/Document.iwa': new Uint8Array(70_000_000), 'a.bin': [new Uint8Array(2_000_000), { level: 0 }] })
+    for (const file of [zipSync({ 'Index/Document.iwa': packed }), zipSync({ 'a.pages/Index.zip': inside })]) {
+      expect(file.length).toBeLessThan(100_000)
+      expect(() => readIwork(file)).toThrow(why('tooLong'))
+    }
   })
 
   it('reads a broken file to its end or says that it is damaged, and never hangs', () => {

@@ -5,7 +5,7 @@ const AT = Date.UTC(2026, 11, 31, 9, 30, 5, 250), MIDNIGHT = Date.UTC(2026, 11, 
 
 describe('a moment in a cell', () => {
   it('has no day, no month and no year that its cell does not show, because nobody chose those', () => {
-    const year = true, quarter = true, month = true, weekday = true, day = true, time = true
+    const year = true, quarter = true, month = true, weekday = true, day = true, time = 'h:mm:ss'
     expect([
       WHOLE, { year, month, day }, { year, month }, { year }, { quarter, year }, { month }, { quarter }, { day, month }, { weekday, day, month }, { weekday }, { day }, { time },
       { day, month, time }, {},
@@ -15,12 +15,19 @@ describe('a moment in a cell', () => {
     ])
   })
 
-  it('has no time when it is midnight of a day that is shown', () => {
-    expect([momentText(MIDNIGHT, WHOLE), momentText(MIDNIGHT, { time: true })]).toEqual(['2026-12-31', '00:00:00'])
+  it('has no seconds when its cell shows none', () => {
+    expect([momentText(AT, { time: 'h:mm' }), momentText(AT, { ...WHOLE, time: 'h:mm' })]).toEqual(['09:30', '2026-12-31 09:30'])
+    // Half past nine is 0.3958333333 in a file of Excel, which is a little before it.
+    expect(momentText(0.3958333333 * 86_400_000, { time: 'h:mm' })).toBe('09:30')
+  })
+
+  it('has no time when it is midnight of a day that is shown, as far as its cell says', () => {
+    expect([momentText(MIDNIGHT, WHOLE), momentText(MIDNIGHT, { time: 'h:mm:ss' }), momentText(MIDNIGHT, { time: 'h:mm' })]).toEqual(['2026-12-31', '00:00:00', '00:00'])
+    expect(momentText(MIDNIGHT + 30_000, { ...WHOLE, time: 'h:mm' })).toBe('2026-12-31')
   })
 
   it('has the parts of a second that its cell shows', () => {
-    expect([0, 1, 2, 3].map((places) => momentText(AT, { time: true, places }))).toEqual(['09:30:05', '09:30:05.3', '09:30:05.25', '09:30:05.25'])
+    expect([0, 1, 2, 3].map((places) => momentText(AT, { time: 'h:mm:ss', places }))).toEqual(['09:30:05', '09:30:05.3', '09:30:05.25', '09:30:05.25'])
   })
 
   it('that no calendar has is nothing', () => {

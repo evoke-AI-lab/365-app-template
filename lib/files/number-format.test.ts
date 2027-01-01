@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, shownBy, shownNumber } from './number-format'
+import { DAY_0, DAY_0_MAC, KNOWN_FORMATS, partsOf, shownBy, shownNumber } from './number-format'
 
 const shown = (number: number, code: string, day0 = DAY_0) => shownNumber(number, shownBy(code), day0)
 /** 31 December 2026, half past nine in the morning. */
@@ -11,8 +11,13 @@ describe('a number in a cell of Excel', () => {
       'yyyy/m/d', '[$-404]e"年"m"月"d"日";@', 'yyyy"年"m"月"', 'mmm-yy', 'yyyy', 'mmmm', 'd-mmm', 'dddd', '[$-404]aaaa;@', 'm/d/yy h:mm AM/PM;@', 'h:mm', 'hh"時"mm"分"', 'mm:ss.0',
     ].map((code) => [code, shown(AT, code)]))).toEqual({
       'yyyy/m/d': '2026-12-31', '[$-404]e"年"m"月"d"日";@': '2026-12-31', 'yyyy"年"m"月"': '2026-12', 'mmm-yy': '2026-12', yyyy: '2026', mmmm: 'December', 'd-mmm': '31 December',
-      dddd: 'Thursday', '[$-404]aaaa;@': 'Thursday', 'm/d/yy h:mm AM/PM;@': '2026-12-31 09:30:00', 'h:mm': '09:30:00', 'hh"時"mm"分"': '09:30:00', 'mm:ss.0': '09:30:00',
+      dddd: 'Thursday', '[$-404]aaaa;@': 'Thursday', 'm/d/yy h:mm AM/PM;@': '2026-12-31 09:30', 'h:mm': '09:30', 'hh"時"mm"分"': '09:30', 'mm:ss.0': '09:30:00',
     })
+  })
+
+  it('has its day also where the format has the weekday beside it, with only a text between the two', () => {
+    expect(['[$-809]dddd\\,\\ d\\ mmmm\\ yyyy;@', 'yyyy"年"m"月"d"日"\\ dddd', 'yyyy/m/d\\ ddd', 'mm/dd\\ ddd', 'hh:mm\\ mm/dd/yyyy'].map((code) => shown(AT, code)))
+      .toEqual(['2026-12-31', '2026-12-31', '2026-12-31', 'Thursday 31 December', '2026-12-31 09:30'])
   })
 
   it('is a length of time when its format counts more than 24 hours', () => {
@@ -39,20 +44,37 @@ describe('a number in a cell of Excel', () => {
     expect(shownBy(`"${'x'.repeat(250)}"yyyy`)).toBeNull()
   })
 
+  it('is understood in one walk through its format, because a small file can have half a million of the longest', () => {
+    for (const some of ['[', '"', '[h', '[$', '\\', 'm', 'h:', 'm:', 's.0', ';']) {
+      const code = some.repeat(255).slice(0, 255)
+      let looks = 0
+      const letters = function* () {
+        for (const letter of code) {
+          looks++
+          yield letter
+        }
+      }
+      expect(partsOf(letters()), some).toEqual(partsOf(code))
+      expect(looks, some).toBe(255)
+    }
+  })
+
   it('counts the days as Excel does, which has a 29 February 1900, and stays a number when it is no day', () => {
     const days = (day0: number, ...numbers: number[]) => numbers.map((number) => shown(number, 'yyyy/m/d', day0))
     expect(days(DAY_0, 1, 59, 61, 2_958_465)).toEqual(['1900-01-01', '1900-02-28', '1900-03-01', '9999-12-31'])
     expect(days(DAY_0, 0, 0.375, -5, 2_958_466, 1e12)).toEqual(['0', '0.375', '-5', '2958466', '1000000000000'])
     expect(days(DAY_0_MAC, 0, 59)).toEqual(['1904-01-01', '1904-02-29'])
-    expect(shown(0.375, 'yyyy/m/d h:mm')).toBe('09:00:00')
+    expect(shown(0.375, 'yyyy/m/d h:mm')).toBe('09:00')
   })
 
   it('has the formats that a Chinese Excel does not write down, which are dates and times too', () => {
     const known = (id: number, number: number) => shownNumber(number, KNOWN_FORMATS.get(id) ?? null, DAY_0)
     for (const id of [14, 15, 22, 27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58]) expect(known(id, 46387), String(id)).toBe('2026-12-31')
-    for (const id of [18, 19, 20, 21, 32, 33, 45, 47]) expect(known(id, 0.375), String(id)).toBe('09:00:00')
+    for (const id of [18, 20, 32]) expect(known(id, 0.375), String(id)).toBe('09:00')
+    for (const id of [19, 21, 33, 45, 47]) expect(known(id, 0.375), String(id)).toBe('09:00:00')
     // A time in traditional Chinese, and some of them a date in simplified Chinese, Japanese or Korean.
-    for (const id of [34, 35, 52, 53, 55, 56]) expect([known(id, 46387), known(id, 0.375)], String(id)).toEqual(['2026-12-31', '09:00:00'])
+    for (const id of [34, 52, 55]) expect([known(id, 46387), known(id, 0.375)], String(id)).toEqual(['2026-12-31', '09:00'])
+    for (const id of [35, 53, 56]) expect([known(id, 46387), known(id, 0.375)], String(id)).toEqual(['2026-12-31', '09:00:00'])
     expect([known(16, 46387), known(17, 46387), known(46, 1.5), known(9, 0.5), known(10, 0.125), known(2, 1.5)]).toEqual(['31 December', '2026-12', '36:00:00', '50%', '12.5%', '1.5'])
   })
 })

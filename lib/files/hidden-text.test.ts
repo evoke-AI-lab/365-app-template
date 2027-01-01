@@ -36,9 +36,31 @@ describe('hidden text', () => {
     expect(rtf('1: 7 x 8 = ?{\\v  Answer: 56} 2\\v x\\v0 3\\v y\\plain 4')).toEqual(['1: 7 x 8 = ? 234'])
   })
 
+  it('ends in RTF with the paragraph whose style hides it, where the next one begins anew or has another style', () => {
+    const rtf = (body: string) => textOf(readRtf(strToU8(`{\\rtf1{\\stylesheet{\\s0 Normal;}{\\s5\\v Gone;}}${body}}`)))
+    for (const next of ['\\pard\\s0 ', '\\pard ', '\\s0 ']) expect(rtf(`\\pard\\s5 gone\\par${next}next\\par`), next).toEqual(['next'])
+    expect(rtf('\\pard\\s5 gone\\par gone too\\par\\pard\\s5{\\v0 shown} gone\\par')).toEqual(['shown'])
+    expect(rtf('a\\v  gone\\par\\pard\\s0 gone too\\v0\\par b')).toEqual(['a\n\nb'])
+  })
+
+  const odt = (body: string) => {
+    const content = `<office:document-content><office:body><office:text>${body}</office:text></office:body></office:document-content>`
+    return textOf(readOpenDocument(zipSync({ 'content.xml': strToU8(content) })))
+  }
+
   it('can be a whole section of an OpenDocument text', () => {
     const body = '<text:section text:display="none"><text:p>gone<text:s/></text:p></text:section><text:p>a<text:hidden-text text:is-hidden="true">b</text:hidden-text>c</text:p>'
-    const content = `<office:document-content><office:body><office:text>${body}</office:text></office:body></office:document-content>`
-    expect(textOf(readOpenDocument(zipSync({ 'content.xml': strToU8(content) })))).toEqual(['ac'])
+    expect(odt(body)).toEqual(['ac'])
+  })
+
+  it('can be a whole paragraph of an OpenDocument text, which a field in it hides, also one at its end', () => {
+    const field = (isHidden: boolean) => `<text:hidden-paragraph text:condition="ooow:1" text:is-hidden="${isHidden}"/>`
+    const shows = '<style:style style:name="T1" style:family="text"><style:text-properties text:display="true"/></style:style>'
+    expect(odt(`${shows}<text:p>Question <text:span text:style-name="T1">1</text:span> Answer: 56${field(true)}</text:p><text:h>${field(true)}gone</text:h><text:p>Next</text:p>`)).toEqual(['Next'])
+    // The standard shows the paragraph when one of its fields says so, and the field of a box hides only what is in the box.
+    expect(odt(`<text:p>a${field(true)}${field(false)}</text:p><text:p>b${field(false)}</text:p>`)).toEqual(['a\nb'])
+    expect(odt(`<text:p>c<draw:frame><draw:text-box><text:p>gone${field(true)}</text:p></draw:text-box></draw:frame>d</text:p>`)[0]).toMatch(/^c\s+d$/)
+    const deleted = '<text:tracked-changes><text:changed-region><text:deletion><text:p>old</text:p></text:deletion></text:changed-region></text:tracked-changes>'
+    expect(odt(`${deleted}<text:p>e</text:p><text:p>gone${field(true)}</text:p><text:p>f</text:p>`)).toEqual(['e\n\nf'])
   })
 })

@@ -61,6 +61,10 @@ describe('an RTF file', () => {
     expect(textOf(fonts + body)).toEqual([['', { text: '7 Ω, ≤, \ufffd, αβ, ✓, a, 8' }]])
   })
 
+  it('has the letters for a long text in a font of symbols', () => {
+    expect(textOf(`{\\fonttbl{\\f3 Symbol;}}\\f3 ${'W'.repeat(300_000)}`)).toEqual([['', { text: 'Ω'.repeat(300_000) }]])
+  })
+
   it('has a tab where there is one as it is, and not only where a word says it', () => {
     expect(textOf('a\tb\\tab c')).toEqual([['', { text: 'a\tb\tc' }]])
   })

@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { compound, fixture } from './fixtures'
 import { readBroken } from './fixtures/broken'
+import { shownBy } from './number-format'
 import { readOldOffice } from './old-office'
+
+// The real one, which counts how often it is asked.
+vi.mock('./number-format', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./number-format')>()
+  return { ...real, shownBy: vi.fn(real.shownBy) }
+})
 
 const read = (file: Uint8Array) => readOldOffice(file).sections
 const textOf = (file: Uint8Array) => read(file).map(({ name, contents }) => [name, ...contents.map((c) => ('text' in c ? c.text.split('\n') : []))])
@@ -30,7 +37,7 @@ describe('an old Excel file', () => {
       expect(marks, name).toEqual(['sheet "1A 分數"', [
         '\tA\tB\tC\tD\tE\tF\tG',
         '1\t姓名 Name\t測驗 Test\t總分 Total\t日期 Date\t時間 Time\t比率 Rate\t及格 Pass',
-        '2\t學生甲\t61.5\t71.5\t2026-12-31\t09:05:00\t7%\tTRUE',
+        '2\t學生甲\t61.5\t71.5\t2026-12-31\t09:05\t7%\tTRUE',
         '3\tPupil B\t0.1\t0.3\t2027-01-02\t\t\tFALSE',
         '7\t學生甲!\t12345678\t#DIV/0!\t-3\t-3\t1.25',
       ]])
@@ -98,6 +105,14 @@ describe('an old Excel file', () => {
     const styles = [...record(0xe0, ...u16(0, 0)), ...record(0xe0, ...u16(0, 164))]
     const unread = (style: number) => [...(readOldOffice(book([...format, ...styles], record(0x0203, ...u16(0, 0, style), ...f64(1)))).unread ?? [])]
     expect([unread(0), unread(1)]).toEqual([[], ['units']])
+  })
+
+  it('has a number format looked at when a cell has it, once for all of its cells, and never when none has', () => {
+    const all = Array.from({ length: 300 }, (_, n) => [...record(0x041e, ...u16(164 + n, 4), 0, ...narrow('yyyy')), ...record(0xe0, ...u16(0, 164 + n))]).flat()
+    const cells = [0, 1, 2].flatMap((row) => record(0x0203, ...u16(row, 0, 7), ...f64(46_387)))
+    vi.mocked(shownBy).mockClear()
+    expect(textOf(book(all, cells))).toEqual([['sheet "S1"', ['\tA', '1\t2026', '2\t2026', '3\t2026']]])
+    expect(shownBy).toHaveBeenCalledTimes(1)
   })
 
   it('is read without the container too, and is too old when it is of Excel 4 in either', () => {

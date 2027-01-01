@@ -92,8 +92,19 @@ describe('an Excel file', () => {
       '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="20"/><xf numFmtId="9"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="31"/></cellXfs></styleSheet>'
     const cells = [[0, 46_386], [1, 46_386], [2, 46_386.5], [3, 0.375], [4, 0.07], [5, 1.5], [6, 1.5], [7, 46_387]].map(([s, v], n) => `<c r="${'ABCDEFGH'[n]}1" s="${s}"><v>${v}</v></c>`).join('')
     const text = (sections: ReturnType<typeof book>) => (sections[0].contents[0] as { text: string }).text.split('\n')[1]
-    expect(text(book(`<row r="1">${cells}</row>`, { 'xl/styles.xml': styles }))).toBe('1\t46386\t2026-12-30\t2026-12-30\t09:00:00\t7%\t1.5\t36:00\t2026-12-31')
+    expect(text(book(`<row r="1">${cells}</row>`, { 'xl/styles.xml': styles }))).toBe('1\t46386\t2026-12-30\t2026-12-30\t09:00\t7%\t1.5\t36:00\t2026-12-31')
     expect(text(book('<row r="1"><c r="A1" s="1"><v>0</v></c></row>', { 'xl/styles.xml': styles }, '<workbookPr date1904="1"/>'))).toBe('1\t1904-01-01')
+  })
+
+  it('has the day of a date whose weekday stands beside it, as in the long date of a British or a Chinese Excel', () => {
+    const codes = ['[$-809]dddd\\,\\ d\\ mmmm\\ yyyy;@', 'yyyy&quot;年&quot;m&quot;月&quot;d&quot;日&quot;\\ dddd', 'yyyy/m/d\\ ddd', 'mm/dd\\ ddd', 'hh:mm\\ mm/dd/yyyy']
+    const styles = `<styleSheet><numFmts>${codes.map((code, n) => `<numFmt numFmtId="${164 + n}" formatCode="${code}"/>`).join('')}</numFmts>` +
+      `<cellXfs>${codes.map((_, n) => `<xf numFmtId="${164 + n}"/>`).join('')}</cellXfs></styleSheet>`
+    const row = (number: number, day: number) => `<row r="${number}">${codes.map((_, n) => `<c s="${n}"><v>${day}</v></c>`).join('')}</row>`
+    const [{ contents }] = book(row(1, 46_387) + row(2, 46_388.5), { 'xl/styles.xml': styles })
+    expect((contents[0] as { text: string }).text.split('\n').slice(1)).toEqual([
+      '1\t2026-12-31\t2026-12-31\t2026-12-31\tThursday 31 December\t2026-12-31', '2\t2027-01-01\t2027-01-01\t2027-01-01\tFriday 1 January\t2027-01-01 12:00',
+    ])
   })
 
   it('has the pictures and charts that lie on a sheet, and leaves out an empty one', () => {
@@ -114,6 +125,14 @@ describe('an Office file that names one part of it again and again', () => {
     expect(readOffice('word', headers(50, p('Form 1'))).sections.at(-1)).toEqual({ name: 'headers and footers', contents: [{ text: 'Form 1' }] })
     expect(() => readOffice('word', headers(1000, p('x'.repeat(100_000))))).toThrow(expect.objectContaining({ why: 'tooLong' }))
     expect(() => readOffice('word', headers(1000, `<!--${'x'.repeat(1_000_000)}-->`))).toThrow(expect.objectContaining({ why: 'damaged' }))
+  })
+})
+
+describe('an Office file of a few kilobytes', () => {
+  it('is too long when it unpacks to a thousand times as much, which would fill the memory', () => {
+    const file = zip({ 'word/document.xml': `<w:p>${' '.repeat(60_000_000)}</w:p>` })
+    expect(file.length).toBeLessThan(100_000)
+    expect(() => readOffice('word', file)).toThrow(expect.objectContaining({ why: 'tooLong' }))
   })
 })
 

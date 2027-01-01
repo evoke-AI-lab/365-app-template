@@ -98,7 +98,7 @@ describe('an OpenDocument spreadsheet', () => {
     expect(linesOf(sheets)).toEqual([
       '\tA\tB\tC\tD\tE\tF\tG',
       '1\t姓名 Name\t測驗 Test\t總分 Total\t日期 Date\t時間 Time\t比率 Rate\t及格 Pass',
-      '2\t學生甲\t61.5\t71.5\t2026-12-31\t09:05:00\t7%\tTRUE',
+      '2\t學生甲\t61.5\t71.5\t2026-12-31\t09:05\t7%\tTRUE',
       '3\tPupil B\t0.1\t0.3\t2027-01-02\t\t\tFALSE',
       '7\t學生甲!\t12345678\t#DIV/0!\t-3\t-3\t1.25',
     ])
@@ -123,11 +123,18 @@ describe('an OpenDocument spreadsheet', () => {
   })
 
   it('is too long when it says more cells than a browser has room for, or the same long text in many small sheets', () => {
-    for (const rows of [row(1_048_576, cell(16_384, 'x')), row(1e15, cell(1, 'x'))]) expect(() => sheet(rows)).toThrow(why('tooLong'))
+    // The last one has a cell in each row, and 261 bytes: a row takes memory too, however little is in it.
+    for (const rows of [row(1_048_576, cell(16_384, 'x')), row(1e15, cell(1, 'x')), row(1_300_000, cell(1, 'x'))]) expect(() => sheet(rows)).toThrow(why('tooLong'))
     const long = row(20_000, cell(1, 'x'.repeat(1000)))
     expect(sheet(long, 2)).toHaveLength(2)
     expect(() => sheet(long, 50)).toThrow(why('tooLong'))
   })
+
+  it('is read when it is full to the last row that there is, and counts each cell once', () => {
+    const lines = linesOf(sheet(row(1_048_576, cell(1, 'x'))))
+    expect([lines.length, lines.at(-1)]).toEqual([1_048_577, '1048576\tx'])
+    expect(sheet(row(1, cell(16_384, 'x')), 160)).toHaveLength(160)
+  }, 20_000) // a second by itself, and several where CI runs all tests twice at once
 
   it('has a date and a time as far as the style of the cell shows them, which its row, its column or another style can say', () => {
     const style = (name: string, more: string) => `<style:style style:name="${name}" style:family="table-cell" ${more}/>`
@@ -135,16 +142,17 @@ describe('an OpenDocument spreadsheet', () => {
     const length = '<number:time-style style:name="N3" number:truncate-on-overflow="false"><number:hours/><number:text>:</number:text><number:minutes/></number:time-style>'
     const styles = `<office:styles>${format('N1', '<number:year/>')}${style('Year', 'style:data-style-name="N1"')}</office:styles>`
     const own = format('N2', '<number:month number:textual="true"/>') + length + style('month', 'style:data-style-name="N2"') + style('year', 'style:parent-style-name="Year"') +
-      style('hours', 'style:data-style-name="N3"') + style('circle', 'style:parent-style-name="circle"')
+      style('hours', 'style:data-style-name="N3"') + style('circle', 'style:parent-style-name="circle"') +
+      format('N4', '<number:hours/><number:minutes/><number:seconds/>') + style('clock', 'style:data-style-name="N4"')
     const date = (more = '') => `<table:table-cell ${more} office:value-type="date" office:date-value="2026-12-31T09:30:00"><text:p>x</text:p></table:table-cell>`
     const time = (more = '') => `<table:table-cell ${more} office:value-type="time" office:time-value="PT36H30M00S"><text:p>x</text:p></table:table-cell>`
     const byName = (name: string) => `table:style-name="${name}"`, byDefault = (name: string) => `table:default-cell-style-name="${name}"`
     const content = `<office:document-content><office:automatic-styles>${own}</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S">` +
       `<table:table-column table:number-columns-repeated="2"/><table:table-column ${byDefault('month')}/><table:table-column ${byDefault('hours')}/>` +
       `<table:table-row>${date(byName('month'))}${date(byName('year'))}${date()}${time()}</table:table-row>` +
-      `<table:table-row ${byDefault('year')}>${date()}${date(byName('circle'))}${date(byName('hours'))}${time()}</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`
+      `<table:table-row ${byDefault('year')}>${date()}${date(byName('circle'))}${date(byName('hours'))}${time()}${date(byName('clock'))}</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`
     expect(linesOf(readOpenDocument(zip({ 'content.xml': content, 'styles.xml': `<office:document-styles>${styles}</office:document-styles>` })).sections))
-      .toEqual(['\tA\tB\tC\tD', '1\tDecember\t2026\tDecember\t36:30', '2\t2026\t2026-12-31 09:30:00\t09:30:00\t12:30:00'])
+      .toEqual(['\tA\tB\tC\tD\tE', '1\tDecember\t2026\tDecember\t36:30', '2\t2026\t2026-12-31 09:30:00\t09:30\t12:30:00\t09:30:00'])
   })
 
   it('shows a remark, a hidden copy of another file and the text of a shape for what they are', () => {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { Bytes } from './bytes'
 import { compound, fixture } from './fixtures'
 import { readBroken } from './fixtures/broken'
 import { readOldOffice } from './old-office'
@@ -67,6 +68,15 @@ function say({ main, table }: ReturnType<typeof word>, list: number, runs: [leng
   head.setUint32(4, 4 + times * 8, true)
 }
 
+/** Puts `changes` before the pieces, as a file has them that was saved in a hurry, and `about` into what is said of the pieces from the second up to `end`. */
+function hurry({ main, table }: ReturnType<typeof word>, about: number, end: number, ...changes: number[][]) {
+  const list = new DataView(table.buffer), size = list.getUint32(1, true), count = (size - 4) / 12
+  for (let n = 1; n < end; n++) list.setUint16(5 + (count + 1) * 4 + n * 8 + 6, about, true)
+  const before = changes.flatMap((bytes) => [1, bytes.length % 256, Math.floor(bytes.length / 256), ...bytes])
+  table.set([...before, ...table.subarray(0, 5 + size)])
+  new DataView(main.buffer).setUint32(0x9a + 33 * 8 + 4, before.length + 5 + size, true)
+}
+
 describe('an old Word file', () => {
   it('that Word or LibreOffice wrote gives its headings, paragraphs and tables, and what stands beside them, without what was deleted', () => {
     for (const name of ['letter-word.doc', 'letter-libreoffice.doc']) {
@@ -129,18 +139,24 @@ describe('an old Word file', () => {
   })
 
   it('that was saved in a hurry has no text that was deleted or hidden as a whole piece', () => {
-    /** `about` are the two bytes about the second piece, and `changes` are what stands before all pieces. */
     const given = (about: number, ...changes: number[][]) => {
-      const { main, table, file } = word([['7 x 8 = ?', true], [' Answer: 56', true], [' End', true]])
-      const before = changes.flatMap((bytes) => [1, bytes.length, 0, ...bytes])
-      new DataView(table.buffer).setUint16(5 + 4 * 4 + 8 + 6, about, true)
-      table.set([...before, ...table.subarray(0, 64)])
-      main[0x9a + 33 * 8 + 4] += before.length
-      return (read(file())[0].contents[0] as { text: string }).text
+      const made = word([['7 x 8 = ?', true], [' Answer: 56', true], [' End', true]])
+      hurry(made, about, 2, ...changes)
+      return (read(made.file())[0].contents[0] as { text: string }).text
     }
     const deleted = [0x00, 0x08, 1], hidden = [0x3c, 0x08, 1], bold = [0x35, 0x08, 1]
     for (const gone of [given((0x41 << 1) | 0x100), given((0x5c << 1) | 0x100), given(1, deleted), given(3, bold, hidden)]) expect(gone).toBe('7 x 8 = ? End')
     for (const there of [given(0), given(0x41 << 1), given(1, bold, deleted), given(5, deleted)]) expect(there).toBe('7 x 8 = ? Answer: 56 End')
+  })
+
+  it('has the changes for whole pieces read once, however many pieces name the same, or a megabyte of them would take half a minute', () => {
+    const made = word(Array.from({ length: 200 }, (_, n) => [String(n % 10), true]))
+    hurry(made, 1, 200, [...Array.from({ length: 200 }, () => [0x35, 0x08, 1]).flat(), 0x3c, 0x08, 1])
+    const parts = vi.spyOn(Bytes.prototype, 'within') // one for each change that is read
+    const sections = read(made.file()), times = parts.mock.calls.length
+    parts.mockRestore()
+    expect(sections).toEqual([{ name: '', contents: [{ text: '0' }] }])
+    expect(times).toBeLessThan(1000)
   })
 
   it('that somebody locked says so, and so does one from before 1997, which is laid out in another way', () => {

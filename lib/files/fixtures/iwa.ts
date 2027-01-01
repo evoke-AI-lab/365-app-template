@@ -32,7 +32,8 @@ function messageOf(fields: Fields): Uint8Array {
   })))
 }
 
-function varint(number: number): Uint8Array {
+/** A number in as few bytes as it needs. */
+export function varint(number: number): Uint8Array {
   const bytes: number[] = []
   for (; number > 127; number = Math.floor(number / 128)) bytes.push((number % 128) + 128)
   return Uint8Array.from([...bytes, number])
