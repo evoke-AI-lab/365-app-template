@@ -8,10 +8,10 @@ export type IwaObject = { type: number; message: Message }
 /** Three bytes can stand for 64, and no more. What says that it becomes longer than this is broken. */
 const MOST_TIMES = 22
 /**
- * A value takes two bytes of the file and fifty of memory, so they are counted too. The largest template of Apple has 19,000,
- * and a table about ten for each row.
+ * A value takes two bytes of the file and up to three hundred of memory, so they are counted too. The largest template of Apple has
+ * 19,000, and a table about ten for each row: this is enough for 200,000 rows, and half a gigabyte.
  */
-const MOST_VALUES = 5_000_000
+const MOST_VALUES = 2_000_000
 
 /** The objects in the `.iwa` parts of a file, by the numbers with which they name each other, in their order. Throws `FileProblem`. */
 export function objectsOf(parts: Uint8Array[]): Map<number, IwaObject> {
@@ -61,9 +61,9 @@ export class Message {
     return this.values(field).map((value) => (typeof value === 'number' ? '' : UTF_8.decode(value.part(0, value.length)))).join('')
   }
 
-  /** The numbers of the objects that a field names. */
+  /** The numbers of the objects that a field names. Each message goes as soon as it is read: together they would take a gigabyte. */
   references(field: number): number[] {
-    return this.messages(field).flatMap((message) => message.number(1) ?? [])
+    return this.values(field).flatMap((value) => (typeof value === 'number' ? [] : (new Message(value, this.allowed).number(1) ?? [])))
   }
 
   /** The fields are read when somebody asks for one: most objects of a file are about its looks. */
