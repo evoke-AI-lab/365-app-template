@@ -436,14 +436,16 @@ export function keepWork(shelf: Shelf, text: () => string, changed: (state: Kept
       return writeNow().then(() => void send())
     },
 
-    /** Does what `button()` says: it deletes the nearest copy, and nothing else. The work on the page stays. */
-    turnOff() {
-      const asked = button()
+    /**
+     * Deletes the nearest copy, and nothing else. The work on the page stays. `yesTo` is as for `turnOn`: a yes to "remove from this
+     * device", which promises that the account's stays, is none to deleting the last copy.
+     */
+    turnOff(yesTo: KeptButton = button()) {
       clearTimeout(timer)
       // What is this browser's alone goes at once, also while something is on its way to the account.
-      if (asked !== 'forgetHere' && asked !== 'forgetAccount') return inBrowser(removeHere)
+      if (yesTo !== 'forgetHere' && yesTo !== 'forgetAccount') return inBrowser(removeHere)
       return inAccount(async () => {
-        if (isOnlyThere !== (asked === 'forgetAccount')) return // pressed twice, and the first time has done it
+        if (isOnlyThere !== (yesTo === 'forgetAccount')) return // pressed twice, and the first time has done it
         return isOnlyThere ? removeThere() : leaveItThere()
       })
     },

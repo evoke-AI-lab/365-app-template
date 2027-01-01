@@ -143,7 +143,7 @@ export function start() {
     if(action==='save')return save()
     if(action==='keep'){
       const asked=kept.button()
-      if(confirm(keptWords[asked+'Ask'][language]))kept.state()==='off'?kept.turnOn(asked):kept.turnOff()
+      if(confirm(keptWords[asked+'Ask'][language]))kept.state()==='off'?kept.turnOn(asked):kept.turnOff(asked)
       return
     }
     if(action==='chooseHere'||action==='chooseAccount')return choose(action==='chooseHere'?'here':'account')
